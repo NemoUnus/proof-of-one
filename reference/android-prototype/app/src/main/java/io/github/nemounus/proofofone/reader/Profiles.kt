@@ -139,6 +139,13 @@ object Profiles {
     /** The member file was made on another phone: its hardware key is not on this one (review F4). */
     class OtherPhone : Exception("this member was made on another phone")
 
+    /** "Member N" with the smallest N not already used on this phone, in the language's digits (review R10). */
+    fun defaultLabel(ctx: Context): String {
+        val used = list(ctx).map { it.label }.toSet()
+        var n = 1
+        while (L10n.t("memberDefault", Ui.digits(n.toString())) in used) n++
+        return L10n.t("memberDefault", Ui.digits(n.toString()))
+    }
     /**
      * Adds a member (after enrolment or restore). It is opened only if the member open now is
      * still [openedAtStart], the one open when the enrolment began (normally none): an enrolment
@@ -153,7 +160,7 @@ object Profiles {
             if (list(ctx).size >= MAX) error("this phone already holds $MAX members")
             val id = ByteArray(6).also { SecureRandom().nextBytes(it) }.joinToString("") { "%02x".format(it) }
             val tmp = File(dir(ctx), "$id.enc.part"); tmp.writeBytes(encrypt(id, kpw, member.toString())); tmp.renameTo(encFile(ctx, id))
-            metaFile(ctx, id).writeText(JSONObject().put("id", id).put("label", cleanLabel(label).ifEmpty { L10n.t("memberDefault", Ui.digits((list(ctx).size + 1).toString())) })
+            metaFile(ctx, id).writeText(JSONObject().put("id", id).put("label", cleanLabel(label).ifEmpty { defaultLabel(ctx) })
                 .put("added", LocalDate.now().toString()).put("salt", android.util.Base64.encodeToString(salt, android.util.Base64.NO_WRAP))
                 .put("numberTag", tag).toString())
             if (current == openedAtStart) {
@@ -213,6 +220,33 @@ object Profiles {
     // one try at a time for each member (review N5): a second try waits for the first and then sees its count
     private val tryLocks = HashMap<String, Any>()
     private fun lockFor(id: String): Any = synchronized(tryLocks) { tryLocks.getOrPut(id) { Any() } }
+
+    // The wait after wrong passwords when restoring a membership from its backup (v0.18.1, review R2 of the
+    // independent review of v0.18). The same schedule as opening a member (30 s from the third wrong password,
+    // doubling, up to an hour; restarting the phone starts the full wait again), kept on disk under the member
+    // number's keyed tag, not under a member of this phone. So removing a member from this phone, leaving the
+    // screen or restarting the app no longer resets it, and consent v0.7 §9 ("up to an hour") holds for this
+    // path too. The file name is the keyed tag (HMAC under this phone's hardware key), which reveals no number.
+    // It is deleted by the right password; after a forgotten password it stays until the app is removed.
+    // A deterrent only, like the other wait: a modified app can skip it; the password's strength protects the backup.
+    private fun restoreId(number: String) = "restore-" + (try { numberTag(number) } catch (e: Exception) { "any" }).take(32)
+    sealed class RestoreTry {
+        class Opened(val plain: String) : RestoreTry()
+        class Wrong(val fails: Int) : RestoreTry()
+        class Wait(val seconds: Long, val fails: Int) : RestoreTry()
+    }
+    /** One try of a backup password: refused while the wait runs; counted before the slow step [open]; cleared if right. */
+    fun restoreTry(ctx: Context, number: String, open: () -> String?): RestoreTry {
+        val id = restoreId(number)
+        synchronized(lockFor(id)) {
+            val fails = readThrottle(ctx, id).optInt("fails")
+            waitSeconds(ctx, id).let { if (it > 0) return RestoreTry.Wait(it, fails) }
+            countTry(ctx, id)
+            val plain = open() ?: return RestoreTry.Wrong(fails + 1)
+            throttleFile(ctx, id).delete()
+            return RestoreTry.Opened(plain)
+        }
+    }
 
     /** Opens a member with its password. Slow (Argon2): not on the UI thread. */
     fun unlock(ctx: Context, id: String, password: String): Opened {
@@ -286,8 +320,32 @@ object Profiles {
         plain = JSONObject(member.toString()); touch()
     }
 
-    /** A label as kept: one line, at most 30 characters. */
-    fun cleanLabel(s: String) = s.replace(Regex("\\s+"), " ").trim().take(30)
+    /**
+     * A label as kept: one line, at most 30 characters (v0.18.1, review R6). Control and invisible format
+     * characters are removed (bidi overrides and isolates, zero-width spaces, line and paragraph separators),
+     * except the zero-width non-joiner and joiner, which Persian words and emoji need; also unpaired surrogates,
+     * unassigned and private-use characters and invisible Hangul fillers (review S6). Cut by whole characters,
+     * never inside a surrogate pair. A label with no letter, digit or visible symbol (such as an emoji) is treated as empty.
+     */
+    fun cleanLabel(s: String): String {
+        val kept = StringBuilder()
+        var i = 0
+        while (i < s.length) {
+            val cp = s.codePointAt(i); i += Character.charCount(cp)
+            val type = Character.getType(cp)
+            val drop = ((type == Character.CONTROL.toInt() || type == Character.FORMAT.toInt() ||
+                type == Character.LINE_SEPARATOR.toInt() || type == Character.PARAGRAPH_SEPARATOR.toInt() ||
+                type == Character.SURROGATE.toInt() || type == Character.UNASSIGNED.toInt() || type == Character.PRIVATE_USE.toInt()) &&
+                cp != 0x200C && cp != 0x200D) ||
+                cp == 0x115F || cp == 0x1160 || cp == 0x3164 || cp == 0xFFA0 ||   // invisible Hangul fillers (review S6)
+                cp == 0x2800 || cp == 0x1D159   // blank Braille pattern, musical null notehead (review F3)
+            if (Character.isWhitespace(cp) || Character.isSpaceChar(cp)) kept.append(' ')
+            else if (!drop) kept.appendCodePoint(cp)
+        }
+        val one = kept.toString().replace(Regex(" +"), " ").trim()
+        val cut = if (one.codePointCount(0, one.length) <= 30) one else one.substring(0, one.offsetByCodePoints(0, 30)).trim()
+        return if (cut.codePoints().anyMatch { Character.isLetterOrDigit(it) || Character.getType(it) == Character.OTHER_SYMBOL.toInt() }) cut else ""
+    }
 
     /**
      * Renames a member (v0.18, founder's proposal). Only the member that is open, so that another
@@ -297,7 +355,8 @@ object Profiles {
     @Synchronized
     fun rename(ctx: Context, id: String, label: String): Boolean {
         val l = cleanLabel(label)
-        if (l.isEmpty() || current != id) return false
+        // isOpen(), not only current (review R5): a rename after the 5-minute lock must not reopen the member
+        if (l.isEmpty() || !isOpen() || current != id) return false
         val f = metaFile(ctx, id); if (!f.exists()) return false
         val j = JSONObject(f.readText()).put("label", l)
         val tmp = File(dir(ctx), "$id.meta.part"); tmp.writeText(j.toString()); tmp.renameTo(f)
@@ -318,6 +377,44 @@ object Profiles {
     fun clearChip() {
         FaceStore.clear()
         DocStore.chip = null; DocStore.genuine = false
+    }
+
+    /**
+     * The passport read is forgotten a few minutes after the app leaves the screen (v0.18.1, review R1), so
+     * that the next person to open the app, on a shared phone or a phone taken from its owner, does not find
+     * the chip photo, the selfie or the chip data of an enrolment left half-way. The reader and enrolment
+     * screens call [started] and [stopped]. The time away is measured on the phone's running clock and
+     * checked again when a screen comes back, because a timer does not run while the phone sleeps. While the
+     * camera app, the consent text or a share sheet is open on purpose, the limit is longer. An enrolment or restore already running is not
+     * cut short: its own end forgets the passport.
+     */
+    object Away {
+        private const val FORGET_AFTER = 3 * 60_000L
+        private const val FORGET_AFTER_OUTSIDE = 15 * 60_000L   // the camera app, the consent text in the browser, sharing (review S1)
+        private val handler = android.os.Handler(android.os.Looper.getMainLooper())
+        private var shown = 0          // reader and enrolment screens on screen (main thread only)
+        private var leftAt = 0L        // SystemClock.elapsedRealtime() when the last of them left the screen
+        /** Set just before this app opens another app on purpose; cleared when the enrolment screen is in front again. */
+        @Volatile var outside = false
+        @Volatile private var busy = false
+        private fun limit() = if (outside) FORGET_AFTER_OUTSIDE else FORGET_AFTER
+        private val forget = Runnable { if (shown == 0 && !busy) Profiles.clearChip() }
+        /** A screen came back; forgets the passport first if the app was away too long. Main thread. */
+        fun started() {
+            if (shown == 0 && leftAt > 0 && !busy && android.os.SystemClock.elapsedRealtime() - leftAt >= limit()) Profiles.clearChip()
+            shown++; handler.removeCallbacks(forget)
+        }
+        /** A screen left. Main thread. */
+        fun stopped() {
+            shown = (shown - 1).coerceAtLeast(0)
+            if (shown == 0) { leftAt = android.os.SystemClock.elapsedRealtime(); handler.removeCallbacks(forget); handler.postDelayed(forget, limit()) }
+        }
+        /** An enrolment or restore starts or ends. Main thread. */
+        fun busy(on: Boolean) {
+            busy = on
+            // measured from the end of the work, so its result is not lost on return (review S8)
+            if (!on && shown == 0) { leftAt = android.os.SystemClock.elapsedRealtime(); handler.removeCallbacks(forget); handler.postDelayed(forget, limit()) }
+        }
     }
 
     /** Removes the open member from this phone (the membership on the ledger is not affected). */

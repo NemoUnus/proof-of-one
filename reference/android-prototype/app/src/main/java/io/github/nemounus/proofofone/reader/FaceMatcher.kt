@@ -165,4 +165,6 @@ object FaceStore {
     @Synchronized fun set(photo: ByteArray?, mime: String?) { chipPhoto = photo; chipMime = mime; chipBitmap = null }
     /** Forgets the photo. Synchronized with bitmap(), so a decode still running cannot put it back after (review K1). */
     @Synchronized fun clear() { chipPhoto = null; chipMime = null; chipBitmap = null }
+    /** Lets go of the decoded copy only, when the face-check step is left (review R4); bitmap() decodes it again if needed. */
+    @Synchronized fun dropBitmap() { chipBitmap = null }
 }

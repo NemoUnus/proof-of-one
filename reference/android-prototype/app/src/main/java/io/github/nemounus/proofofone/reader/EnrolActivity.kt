@@ -65,12 +65,12 @@ class EnrolActivity : Activity() {
     // kept for a retried restore after a wrong password
     private var pendingBackup: String? = null
     private var pendingSeed: String? = null
+    private var pendingNumber: String? = null
     private var restoreTries = 0
-    // v0.18: wrong passwords when restoring from the backup. From the third, a growing wait (a deterrent
-    // only: the backup is on the phone, so a modified app could skip it; the password's strength is
-    // what protects it), and a "forgot my password" button that says plainly what is and is not possible.
-    private var wrongPw = 0
-    private var restoreAfter = 0L   // SystemClock.elapsedRealtime() before which no try is made
+    // Wrong passwords when restoring from the backup: the wait is kept on disk by Profiles.restoreTry
+    // (v0.18.1, review R2; v0.18 kept it in this screen only). From the third wrong password, a "forgot my
+    // password" button says plainly what is and is not possible. A deterrent only: the backup is on the
+    // phone, so a modified app could skip the wait; the password's strength is what protects it.
     // the face check (v0.10)
     private var faceStatus: TextView? = null
     private var selfieBtn: Button? = null
@@ -120,9 +120,11 @@ class EnrolActivity : Activity() {
     private fun menu() = Ui.menu(this, listOfNotNull(
         t("language") to { Ui.language(this) },
         if (shareText.isNotEmpty()) t("shareResult") to { share() } else null))
-    private fun share() = startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply { type = "text/plain"; putExtra(Intent.EXTRA_TEXT, shareText) }, "Share"))
+    private fun share() { Profiles.Away.outside = true; startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply { type = "text/plain"; putExtra(Intent.EXTRA_TEXT, shareText) }, "Share")) }
 
-    private fun clear() { photoBox = null; status = null; report = null; pw1 = null; pw2 = null; labelField = null; start = null; restore = null; faceStatus = null; selfieBtn = null; bottom = null }
+    // Every page change: the selfie copy goes, and the decoded chip photo outside the face-check step (review R4).
+    private fun clear() { selfieShown = null; if (page != P.FACE) FaceStore.dropBitmap()
+        photoBox = null; status = null; report = null; pw1 = null; pw2 = null; labelField = null; start = null; restore = null; faceStatus = null; selfieBtn = null; bottom = null }
 
     // ---- a reason to stop before step 3
     private fun stop(why: String) {
@@ -130,6 +132,7 @@ class EnrolActivity : Activity() {
         val pg = Ui.page(this, t("enrolTitle"), 2) { menu() }
         pg.content.addView(Ui.symbol(this, "!", Ui.c(this).bad))
         pg.content.addView(Ui.body(this, why))
+        if (faceTries > 0) pg.content.addView(Ui.card(this, tint = true).apply { addView(Ui.body(this@EnrolActivity, t("galleryCheck"))) })   // review S4
         pg.bottom.addView(Ui.primary(this, t("back")) { finish() })
     }
 
@@ -142,6 +145,7 @@ class EnrolActivity : Activity() {
         card.addView(Ui.body(this, t("consentSummary")))
         card.addView(Ui.secondary(this, t("consentRead")) {
             val f = if (L10n.lang == "fa") "consent-v0.7-fa.md" else "consent-v0.7.md"
+            Profiles.Away.outside = true   // reading takes more than the short limit (review S1)
             startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/NemoUnus/proof-of-one/blob/main/docs/pilot/$f")))
         })
         pg.content.addView(card)
@@ -171,13 +175,14 @@ class EnrolActivity : Activity() {
     private fun showPhotos() {
         val box = photoBox ?: return
         box.removeAllViews()
-        val chip = FaceStore.chipBitmap ?: return
+        // decoded again if it was let go when the step was left (review S2)
+        val chip = FaceStore.chipBitmap ?: run { thread { if (FaceStore.bitmap() != null) runOnUiThread { if (page == P.FACE) showPhotos() } }; return }
         box.addView(Ui.photo(this, chip, t("chipPhoto"), 150))
         selfieShown?.let { box.addView(Ui.photo(this, it, t("yourSelfie"), 150)) }
         box.addView(Ui.note(this, t("photosStay")).apply { gravity = android.view.Gravity.CENTER })
     }
     private fun faceDone() {
-        faceStatus?.let { Ui.say(it, t("facePass"), 1) }
+        faceStatus?.let { Ui.say(it, t("facePass"), 1) }   // the gallery reminder is on the result and stop pages (review S4, F1)
         bottom?.removeAllViews()
         bottom?.addView(Ui.primary(this, t("next")) { password() })
     }
@@ -200,11 +205,9 @@ class EnrolActivity : Activity() {
         val s = Ui.primary(this, t("enrol")) { run() }; start = s
         pg.bottom.addView(r); pg.bottom.addView(s)
     }
-    /** Counts a wrong backup password: sets the wait and, from the third, shows the forgot button. */
-    private fun wrongBackupPassword() {
-        wrongPw++
-        if (wrongPw >= 3) {
-            restoreAfter = android.os.SystemClock.elapsedRealtime() + minOf(60_000L, 5_000L shl minOf(wrongPw - 3, 4))
+    /** After wrong backup passwords ([fails] so far, kept on disk): from the third, shows the forgot button. */
+    private fun wrongBackupPassword(fails: Int) {
+        if (fails >= 3) {
             val b = bottom ?: return
             if (b.findViewWithTag<View>("forgot") == null)
                 b.addView(Ui.secondary(this, t("forgotPw")) {
@@ -213,7 +216,7 @@ class EnrolActivity : Activity() {
                 }.apply { tag = "forgot" }, 0)
         }
     }
-    private fun restoreWait(): Long = ((restoreAfter - android.os.SystemClock.elapsedRealtime() + 999) / 1000).coerceAtLeast(0)
+    private fun waitText(sec: Long) = t("unlockWait", Ui.digits("%d:%02d".format(java.util.Locale.ROOT, sec / 60, sec % 60)))
 
     private fun showDetailsButton() {
         val b = bottom ?: return
@@ -241,6 +244,8 @@ class EnrolActivity : Activity() {
             pg.content.addView(card)
         }
         pg.content.addView(Ui.note(this, t("nextReg")))
+        // some camera apps keep their own copy of the selfie (review R3; consent v0.7 §4)
+        if (faceTries > 0) pg.content.addView(Ui.card(this, tint = true).apply { addView(Ui.body(this@EnrolActivity, t("galleryCheck"))) })
         if (shareText.isNotEmpty()) pg.bottom.addView(Ui.secondary(this, t("shareResult")) { share() })
         pg.bottom.addView(Ui.primary(this, t("next")) { finish() })
     }
@@ -297,6 +302,7 @@ class EnrolActivity : Activity() {
             putExtra("android.intent.extra.USE_FRONT_CAMERA", true)
             addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION or Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
+        Profiles.Away.outside = true
         @Suppress("DEPRECATION") startActivityForResult(i, 1)
     }
 
@@ -304,6 +310,8 @@ class EnrolActivity : Activity() {
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         @Suppress("DEPRECATION") super.onActivityResult(requestCode, resultCode, data)
         if (requestCode != 1) return
+        // the passport read was forgotten while the camera app was open (review R1): nothing to compare with
+        if (FaceStore.chipPhoto == null || DocStore.chip == null) { selfie.delete(); if (page != P.STOP) stop(t("passportForgotten")); return }
         if (page != P.FACE) { consentOk = true; face() }   // the screen was rebuilt while the camera was open
         if (resultCode != RESULT_OK || !selfie.exists()) { faceStatus?.let { Ui.say(it, L10n.t("faceNoSelfie"), 2) }; selfie.delete(); return }
         faceStatus?.let { Ui.say(it, L10n.t("faceComparing")) }; selfieBtn?.let { Ui.enable(it, false) }
@@ -332,6 +340,21 @@ class EnrolActivity : Activity() {
         }
     }
 
+    // The passport read is forgotten a few minutes after the app leaves the screen (review R1, Profiles.Away).
+    override fun onStart() {
+        super.onStart(); Profiles.Away.started()
+        if (forgotten()) stop(t("passportForgotten")) else if (page == P.FACE) showPhotos()
+    }
+    // onResume runs after onStart and onActivityResult: back from the other app (review S1)
+    override fun onResume() { super.onResume(); Profiles.Away.outside = false }
+    // the photos are not kept in views while the screen is not shown (review S7)
+    override fun onStop() { super.onStop(); photoBox?.removeAllViews(); selfieShown = null; Profiles.Away.stopped() }
+    /** The passport read was forgotten while this screen still needs it. */
+    private fun forgotten() = (page == P.CONSENT || page == P.FACE || page == P.PASSWORD) && !working &&
+        (DocStore.chip == null || FaceStore.chipPhoto == null)
+    @Volatile private var working = false   // an enrolment or restore is running
+    private fun busy(on: Boolean) { working = on; Profiles.Away.busy(on) }
+
     override fun onDestroy() {
         super.onDestroy(); selfie.delete(); matcher?.close(); selfieShown = null
         if (isFinishing) Profiles.clearChip()   // left for good, not only rebuilt (rotation)
@@ -350,7 +373,7 @@ class EnrolActivity : Activity() {
         val m = JSONObject(j)
         Profiles.withNumber(this, m.optString("number"))?.let { return t("memberHere", it.label) }
         chipFace?.let { m.put("face", Profiles.faceJson(it.embedding)) }
-        val label = labelField?.text?.toString()?.trim().orEmpty().ifEmpty { t("memberDefault", Profiles.list(this).size + 1) }
+        val label = labelField?.text?.toString().orEmpty()   // cleaned, or "Member N", by Profiles.create (review R6, R10)
         Profiles.create(this, label, password, m, openedAtStart)
         savedHere = true
         return null
@@ -388,10 +411,12 @@ class EnrolActivity : Activity() {
         pendingFaceFor?.let { here ->
             val pw = pw1?.text.toString()
             restore?.let { Ui.enable(it, false) }
+            busy(true)   // review S10
             thread {
                 val (text, ok) = try { addFaceHere(here, pw) } catch (e: OutOfMemoryError) { t("lowMemory") to false }
                     catch (e: Throwable) { t("error", "face", e.message ?: e.javaClass.simpleName) to false }
                 runOnUiThread {
+                    busy(false)
                     restore?.let { Ui.enable(it, true) }; pw1?.text?.clear()
                     when {
                         ok -> done(text, true, null)
@@ -404,23 +429,29 @@ class EnrolActivity : Activity() {
         }
         val blob = pendingBackup ?: return
         val seed = pendingSeed ?: return
-        restoreWait().let { if (it > 0) { status?.let { s -> Ui.say(s, t("unlockWait", Ui.digits("%d:%02d".format(java.util.Locale.ROOT, it / 60, it % 60))), 2) }; return } }
+        val number = pendingNumber ?: return
         val pw = pw1?.text.toString()
         restore?.let { Ui.enable(it, false) }
+        busy(true)
         thread {
             // F9: a phone short of memory, or a full phone, gives a message instead of closing the app
+            var tr: Profiles.RestoreTry? = null
             val r = try {
-                val plain = Backup.open(blob, pw, seed)
+                tr = Profiles.restoreTry(this, number) { Backup.open(blob, pw, seed) }
+                val plain = (tr as? Profiles.RestoreTry.Opened)?.plain
                 Triple(plain, plain?.let { saveMember(restored(it, LocalDate.now()), pw) }, null as String?)
             } catch (e: OutOfMemoryError) { Triple(null, null, t("lowMemory")) }
               catch (e: Throwable) { Triple(null, null, t("error", "restore", e.message ?: e.javaClass.simpleName)) }
             val (plain, notKept, failed) = r
             runOnUiThread {
+                busy(false)
                 if (failed != null) { restore?.let { Ui.enable(it, true) }; status?.let { Ui.say(it, failed, 2) }; return@runOnUiThread }
                 restore?.let { Ui.enable(it, true) }
+                val w = tr
+                if (w is Profiles.RestoreTry.Wait) { status?.let { Ui.say(it, waitText(w.seconds), 2) }; wrongBackupPassword(w.fails); return@runOnUiThread }
                 restoreTries++
                 if (plain == null) {
-                    wrongBackupPassword()
+                    wrongBackupPassword((w as? Profiles.RestoreTry.Wrong)?.fails ?: 0)
                     status?.let { Ui.say(it, L10n.t("wrongPw"), 2) }
                     shareText += "\nretry $restoreTries: backup not opened (password)"
                     return@runOnUiThread
@@ -443,8 +474,9 @@ class EnrolActivity : Activity() {
         if (password.length < 8) { say(t("pwShort"), 2); return }
         if (password != pw2?.text.toString()) { say(t("pwDiffer"), 2); return }
         start?.let { Ui.enable(it, false) }
+        busy(true)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        val log = mutableListOf("Proof of One pilot enrolment v0.18", "consent: information text v0.7 read and agreed",
+        val log = mutableListOf("Proof of One pilot enrolment v0.18.1", "consent: information text v0.7 read and agreed",
             "face check: passed on the phone (similarity %.1f, threshold %.2f, %d selfie%s); no face data sent".format(
                 java.util.Locale.ROOT, faceSim, FaceMatcher.THRESHOLD, faceTries, if (faceTries == 1) "" else "s"))
         fun step(s: String) = runOnUiThread { status?.let { Ui.say(it, s) } }
@@ -536,20 +568,23 @@ class EnrolActivity : Activity() {
                         }
                         log += "ALREADY ENROLLED: the service recognised this person" + if (b.isNull("backup")) " (no backup kept)" else " (encrypted backup returned)"
                         val blob = if (b.isNull("backup")) null else b.getString("backup")
-                        val plain = blob?.let { Backup.open(it, password, backupSeed) }
+                        val tr = blob?.let { bl -> Profiles.restoreTry(this@EnrolActivity, number ?: "") { Backup.open(bl, password, backupSeed) } }
+                        val plain = (tr as? Profiles.RestoreTry.Opened)?.plain
                         val notKept = plain?.let { saveMember(restored(it, today), password) }
-                        log += if (notKept != null) "backup opened; this membership is already on this phone" else if (plain != null) "RESTORED with the password; face template of the chip photo kept on this phone only" else if (blob != null) "backup not opened (password)" else "nothing to restore"
+                        log += if (notKept != null) "backup opened; this membership is already on this phone" else if (plain != null) "RESTORED with the password; face template of the chip photo kept on this phone only" else if (tr is Profiles.RestoreTry.Wait) "backup not tried yet (wait after wrong passwords)" else if (blob != null) "backup not opened (password)" else "nothing to restore"
                         shareText = log.joinToString("\n")
                         runOnUiThread {
                             when {
                                 notKept != null -> done(notKept, false, null)
                                 plain != null -> done(t("already") + "\n\n" + restoredText(), true, number)
                                 blob != null -> {
-                                    pendingBackup = blob; pendingSeed = backupSeed
-                                    status?.let { Ui.say(it, t("already") + "\n\n" + t("wrongPw") + " " + t("restoreAsk"), 2) }
+                                    pendingBackup = blob; pendingSeed = backupSeed; pendingNumber = number ?: ""
+                                    val why = if (tr is Profiles.RestoreTry.Wait) waitText(tr.seconds) else t("wrongPw") + " " + t("restoreAsk")
+                                    status?.let { Ui.say(it, t("already") + "\n\n" + why, 2) }
                                     start?.visibility = View.GONE; restore?.visibility = View.VISIBLE
                                     pw2?.visibility = View.GONE; pw1?.text?.clear()
-                                    showDetailsButton(); wrongBackupPassword()
+                                    showDetailsButton()
+                                    wrongBackupPassword(when (tr) { is Profiles.RestoreTry.Wrong -> tr.fails; is Profiles.RestoreTry.Wait -> tr.fails; else -> 0 })
                                 }
                                 else -> done(t("already") + "\n\n" + t("noBackup"), false, number)
                             }
@@ -604,7 +639,7 @@ class EnrolActivity : Activity() {
                 }
                 runOnUiThread { say(why, 2); showDetailsButton(); start?.let { Ui.enable(it, !savedHere) } }
             } finally {
-                runOnUiThread { window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) }
+                runOnUiThread { window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); busy(false) }
             }
         }
     }

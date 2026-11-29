@@ -93,7 +93,12 @@ class MainActivity : Activity(), NfcAdapter.ReaderCallback {
     }
     private val lockTimer = android.os.Handler(android.os.Looper.getMainLooper())
     private fun watchLock() { lockTimer.removeCallbacks(lockWatch); lockTimer.postDelayed(lockWatch, 20_000L) }
-    override fun onStop() { super.onStop(); lockTimer.removeCallbacks(lockWatch) }
+    override fun onStart() { super.onStart(); Profiles.Away.started() }
+    override fun onStop() {
+        super.onStop(); lockTimer.removeCallbacks(lockWatch); Profiles.Away.stopped()
+        // the chip photo is not left in a screen that is no longer shown (review R1, R4)
+        window.decorView.findViewWithTag<View>("chipPhoto")?.let { (it.parent as? android.view.ViewGroup)?.removeView(it) }
+    }
 
     /** The technical test tools are only in test (debuggable) builds, never in the pilot's (review F1). */
     private val testBuild get() = (applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0
@@ -390,8 +395,10 @@ class MainActivity : Activity(), NfcAdapter.ReaderCallback {
         box.setPadding(Ui.dp(this, 20), Ui.dp(this, 8), Ui.dp(this, 20), 0)
         val dlg = android.app.AlertDialog.Builder(this).setTitle(t("renameMember")).setView(box)
             .setNegativeButton(t("cancel"), null).setPositiveButton(t("renameSave"), null).create()
+        dlg.window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)   // a dialog is its own window (review R8)
         dlg.setOnShowListener {
             dlg.getButton(android.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                if (!Profiles.isOpen()) { dlg.dismiss(); route(); return@setOnClickListener }   // locked meanwhile (review S5)
                 if (Profiles.rename(this, id, e.text.toString())) { dlg.dismiss(); route() }
                 else e.error = t("labelNeeded")
             }

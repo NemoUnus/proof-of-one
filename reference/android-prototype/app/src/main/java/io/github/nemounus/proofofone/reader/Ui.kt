@@ -182,6 +182,8 @@ object Ui {
             setPadding(dp(ctx, 14), dp(ctx, 12), dp(ctx, 14), dp(ctx, 12))
             // keyboards must not learn document numbers, labels or passwords (review F19)
             imeOptions = imeOptions or android.view.inputmethod.EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING
+            // nor may autofill services offer to save them to an account (review R7)
+            importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO
             minHeight = dp(ctx, 52)
         }
         box.addView(e, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(ctx, 4) })
@@ -336,7 +338,10 @@ object Ui {
     /** The tools and language menu behind "⋮". */
     fun menu(a: Activity, items: List<Pair<String, () -> Unit>>) {
         val names = items.map { it.first }.toTypedArray()
-        android.app.AlertDialog.Builder(a).setItems(names) { _, i -> items[i].second() }.show()
+        android.app.AlertDialog.Builder(a).setItems(names) { _, i -> items[i].second() }.create().apply {
+            window?.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)   // its own window (review R8)
+            show()
+        }
     }
 
     /** A choice of language, as a dialog; choosing restarts the screen. */
