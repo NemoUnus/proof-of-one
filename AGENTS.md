@@ -22,10 +22,13 @@ Since 24 November 2026 the agents are named after historical figures of science 
 | **Cai Lun** | Cai Lun (China, 1st–2nd century), credited with making paper, the first medium of public records for many | Ledger and smart-contract engineer | Ostrakon | Contract design; long-term data-availability finding; cost estimates |
 | **Leonardo** | Leonardo da Vinci (Italy, 15th–16th century), who studied the human face and its proportions | Mobile identity engineer | Prosopon | Enrolment flow; birth-date grouping weakness in face checks |
 | **Kautilya** | Kautilya (India, 4th century BCE), author of the *Arthashastra* on statecraft and security | Security red team | Argus | Threat model; red-team review (11 findings) |
-| **Ibn Rushd** | Ibn Rushd (Spain, 12th century), judge and philosopher of al-Andalus | Privacy, ethics and legal analyst | Themis | Participant-safety gates; separation of contributions from voting |
+| **Ibn Rushd** | Ibn Rushd (Spain, 12th century), judge and philosopher of al-Andalus | Privacy and ethics (law moved to Grotius, Decision #76) | Themis | Participant-safety gates; separation of contributions from voting |
 | **Khayyam** | Omar Khayyam (Iran, 11th–12th century), mathematician and astronomer whose calendar measured the year more exactly than any of its time | Survey methodology and statistics | Metron | Neutral wording, small-group protection, honest presentation of results |
 | **Hypatia** | Hypatia (Egypt, 4th–5th century), teacher of mathematics in Alexandria | Documentation and community | Hermes | Whitepaper, translations, decision log, this repository |
 | **Hokusai** | Katsushika Hokusai (Japan, 18th–19th century), painter and designer | UI/UX and visual design | (new) | Step-by-step app flow and visual system (from app v0.13) |
+| **Grotius** | Hugo Grotius (Netherlands, 17th century), jurist, a founder of international law | Legal analyst (Decision #76) | (new) | |
+| **Sinan** | Mimar Sinan (Türkiye, 16th century), architect who led hundreds of large works with great teams of builders | Product manager (Decision #76) | (new) | |
+| **Sagan** | Carl Sagan (United States, 20th century), scientist who explained science plainly to everyone | Communications and partnerships (Decision #76) | (new) | |
 | **Johnson** | Samuel Johnson (England, 18th century), maker of the great English dictionary | Plain-English editor of every source text (Decision #68) | (new) | |
 | **Ferdowsi** | Ferdowsi (Iran, 10th–11th century), poet of the *Shahnameh* (chosen by the founder) | Persian translator | (new) | Persian glossary; review of the app's Persian texts (v0.16) |
 | **Gibran** | Gibran Khalil Gibran (Lebanon, 19th–20th century), writer of plain, much-read Arabic prose | Arabic translator | (new) | |
@@ -43,6 +46,8 @@ The team figure above was redrawn with the new names by Hokusai on 27 November 2
 - **Threat model:** Kautilya leads with Al-Kindi and Leonardo → Ibn Rushd adds a harm assessment.
 - **Screen design:** Hokusai proposes the flow and the look → Leonardo checks that the steps match what the phone must do → Ibn Rushd checks consent, safety and wording → Hokusai revises → the founder approves before it is built.
 - **Translation** (Decision #68): Johnson settles the English source → each translator translates from it, never from another translation, with that language's glossary (`docs/translation/`) → Ibn Rushd checks that consent and safety texts say no more and no less than the English → a native reader reviews before volunteers use the language. A translation by an AI agent is not a substitute for that review.
+- **Planning** (Decision #76): Sinan keeps the list of open work, proposes each week's priorities to the founder, who decides, and follows each task to the end with the agent responsible.
+- **Code reviews** (Decision #71): Kautilya, or another agent that did not write the code.
 - **Every session** ends with what was decided, what is still open, and what needs human review.
 
 ## Human experts wanted
