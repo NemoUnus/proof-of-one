@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Proof of One — آزمایش آیفون با ZKPassport</title>
+<style>
+  :root { --ink:#111827; --muted:#6b7280; --teal:#1F7F84; --good:#15803D; --bad:#B91C1C; --soft:#f3f4f6; }
+  body { margin:0; background:#fff; color:var(--ink); font-family:-apple-system, "Vazirmatn", Tahoma, sans-serif; line-height:1.8; }
+  main { max-width:520px; margin:0 auto; padding:16px; }
+  h1 { font-size:20px; margin:8px 0; }
+  .warn { background:#fff7ed; border:1px solid #fed7aa; border-radius:10px; padding:10px 12px; font-size:14px; }
+  .note { color:var(--muted); font-size:14px; }
+  button, a.btn { display:block; width:100%; box-sizing:border-box; text-align:center; border:0; border-radius:12px; padding:14px; margin:12px 0; font-size:17px; font-weight:700; background:var(--teal); color:#fff; text-decoration:none; font-family:inherit; }
+  button:disabled { opacity:.5; }
+  #qr { text-align:center; margin:10px 0; } #qr img { width:220px; height:220px; image-rendering:pixelated; }
+  #status { font-size:16px; margin-top:8px; white-space:pre-line; }
+  .ok { color:var(--good); font-weight:700; } .no { color:var(--bad); font-weight:700; }
+  table { width:100%; border-collapse:collapse; font-size:15px; margin-top:10px; }
+  td { border-bottom:1px solid #e5e7eb; padding:6px 4px; }
+  code { direction:ltr; unicode-bidi:embed; font-size:13px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>آزمایش ورود از آیفون با ZKPassport</h1>
+  <div class="warn">
+    فقط آزمایشی است و هیچ عضویتی ساخته نمی‌شود. این صفحه چیزی به سرویس‌های Proof of One نمی‌فرستد و چیزی ذخیره نمی‌کند.<br>
+    درخواست از راه سرورهای ZKPassport به برنامه‌ی ZKPassport می‌رسد، و اثبات را هم سرور ZKPassport بررسی می‌کند. پس ZKPassport می‌فهمد این صفحه از شما اثبات خواسته است. اطلاعات پاسپورت از گوشی شما بیرون نمی‌رود.
+  </div>
+  <p class="note">۱. برنامه‌ی رایگان <b>ZKPassport</b> را از App Store نصب کنید و یک بار پاسپورتتان را در آن اضافه کنید.<br>
+  ۲. همین صفحه را روی آیفون در Safari باز کنید و «شروع» را بزنید. اگر صفحه روی کامپیوتر باز است، کد QR را با دوربین آیفون بخوانید.</p>
+
+  <button id="start">شروع</button>
+  <a id="open" class="btn" style="display:none" href="#">باز کردن در ZKPassport</a>
+  <div id="qr"></div>
+  <div id="status"></div>
+  <table id="out" style="display:none"></table>
+  <p class="note" style="margin-top:18px">چه چیزی اثبات می‌شود: پاسپورت اصل و معتبر است؛ دارنده‌اش بالای ۱۸ سال است؛ چهره‌ی زنده با عکس تراشه جور است. چیزی از اطلاعات پاسپورت نشان داده نمی‌شود. «شناسه‌ی یکتا» برای یک پاسپورت در این صفحه همیشه همان است. فقط ۸ نویسه‌ی اولش اینجا نشان داده می‌شود.</p>
+  <p class="note"><code>@zkpassport/sdk 0.22.0</code> (Apache-2.0) · Proof of One, Decision #80 · test only</p>
+</main>
+<script src="zkp.min.js"></script>
+<script>
+(function () {
+  var $ = function (id) { return document.getElementById(id) }
+  var SCOPE = "pilot-iphone-test-1"
+  function say(t, cls) { var s = $("status"); s.textContent = t; s.className = cls || "" }
+  function row(k, v, ok) {
+    var tr = document.createElement("tr")
+    tr.innerHTML = "<td>" + k + "</td><td class='" + (ok === undefined ? "" : ok ? "ok" : "no") + "'></td>"
+    tr.lastChild.textContent = v; $("out").appendChild(tr)
+  }
+  $("start").onclick = async function () {
+    $("start").disabled = true; $("out").innerHTML = ""; $("out").style.display = "none"; $("qr").innerHTML = ""
+    say("در حال ساختن درخواست…")
+    try {
+      var zk = new ZKP.ZKPassport(location.hostname)
+      var qb = await zk.request({
+        name: "Proof of One (test)",
+        logo: new URL("logo.png", location.href).href,
+        purpose: "Test only: prove that your passport is genuine and valid, that you are over 18, and that you are its holder. Nothing is stored.",
+        scope: SCOPE,
+        verifierMode: "api",
+        devMode: false
+      })
+      var r = qb.gte("age", 18).facematch("strict").done()
+      $("open").href = r.url; $("open").style.display = "block"
+      var q = ZKP.qrcode(0, "M"); q.addData(r.url); q.make()
+      $("qr").innerHTML = q.createImgTag(6, 8)
+      say("منتظر برنامه‌ی ZKPassport…")
+      r.onRequestReceived(function () { say("درخواست در برنامه‌ی ZKPassport باز شد. آن‌جا ادامه دهید.") })
+      r.onGeneratingProof(function () { say("در حال ساختن اثبات روی گوشی… (ممکن است کمی طول بکشد)") })
+      r.onReject(function () { say("درخواست در برنامه رد شد.", "no"); $("start").disabled = false })
+      r.onError(function (e) { say("خطا: " + e, "no"); $("start").disabled = false })
+      r.onSuccess(async function (res) {
+        say("اثبات رسید. در حال بررسی…")
+        try {
+          var v = await zk.verify({ proofs: res.proofs, originalQuery: r.query, queryResult: res.result, scope: SCOPE, verifierMode: "api" })
+          var g = res.result || {}
+          $("out").style.display = "table"
+          row("اثبات‌ها درست‌اند", v.verified ? "بله" : "نه", !!v.verified)
+          if (g.age && g.age.gte) row("بالای ۱۸ سال", g.age.gte.result ? "بله" : "نه", !!g.age.gte.result)
+          if (g.facematch) row("چهره با عکس تراشه جور است", g.facematch.passed ? "بله" : "نه", !!g.facematch.passed)
+          row("شناسه‌ی یکتا (۸ نویسه‌ی اول)", v.uniqueIdentifier ? String(v.uniqueIdentifier).slice(0, 8) : "—")
+          say(v.verified ? "آزمایش موفق بود." : "اثبات تأیید نشد.", v.verified ? "ok" : "no")
+        } catch (e) { say("خطا در بررسی: " + (e && e.message || e), "no") }
+        $("start").disabled = false
+        return true
+      })
+    } catch (e) { say("خطا: " + (e && e.message || e), "no"); $("start").disabled = false }
+  }
+})()
+</script>
+</body>
+</html>
