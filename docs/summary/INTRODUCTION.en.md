@@ -2,7 +2,7 @@
 
 **Open, verifiable polls in which each person takes part once and no one can see how anyone answered.**
 
-*November 2026. For organisations and readers without a technical background. Design stage: not audited and not ready for real participants. Licence: CC BY-SA 4.0.*
+*December 2026. For organisations and readers without a technical background. Early pilot: not yet reviewed by independent human experts. Licence: CC BY-SA 4.0.*
 
 ---
 
@@ -31,35 +31,39 @@ Taking part is free. The participants themselves choose which questions are aske
 
 1. **Join once.** The phone checks the document and the face. Nothing personal is put on the public ledger. The phone receives an anonymous membership that cannot be traced back to the document.
 2. **Answer.** The phone locks the answer and attaches a mathematical proof (a "zero-knowledge proof") that it comes from a real, eligible member who has not answered before. The proof says nothing about which member.
-3. **Count.** The locked answers are added up while still locked. Several independent key holders together unlock only the totals, with proofs that anyone can check. In the latest version, tested but not yet on the public test network, the system refuses a result unless it comes with a proof that it is correct.
+3. **Count.** The locked answers are added up while still locked. Several independent key holders together unlock only the totals, with proofs that anyone can check, and the design accepts a result only with a proof that it is correct.
 
 ## What it does not promise
 
 We would rather be trusted for our limits than for our claims.
 
-- **It is not yet safe for real use.** No independent human expert has reviewed it yet. All tests use made-up identities.
+- **It has not been independently reviewed.** No independent human expert has reviewed it yet. A small pilot with adult volunteers runs before that review: they are told so, give informed consent, and answer a harmless question.
 - **It does not hide that someone took part** from everyone. Someone who watches a person's internet connection, or holds their unlocked phone, may be able to tell that they answered, though not what they answered once the short receipt period is over.
 - **A state that issues passports could create false identities.** The design makes this costly and visible, but cannot fully prevent it.
-- **Not everyone can join yet.** Only about one person in six worldwide has a chip document that a phone can read, with large gaps in South Asia and Africa. For people without a suitable phone, it is planned that one phone can hold the profiles of several family members, each with its own PIN.
-- **A stolen phone** can be used to answer until the member's recovery is complete, which takes a waiting period for safety.
+- **Not everyone can join yet.** Only about one person in six worldwide has a chip document that a phone can read, with large gaps in South Asia and Africa. For people without a suitable phone, it is planned that one phone can hold the memberships of up to four people, each opened with its own password.
+- **A lost or stolen phone's membership cannot yet be cancelled in the pilot.** The final version is to offer this, after a waiting period for safety.
 - **These are opinion polls, not elections.** Results are not legally binding.
 
-## Where it stands (November 2026)
+## Where it stands (December 2026)
 
-- **Published:** a full design document (whitepaper version 1.2), detailed specifications, and the decisions behind them, all in the open.
-- **Working on a public test network, with made-up identities only:** the voting contracts, two test polls with answers sent from ordinary phones, a page on which each voter sees their recorded answer, a relay that lets people answer without any cryptocurrency wallet, and a public test log of answers.
-- **Measured:** on a recent phone, the proof for one answer takes half a second; the proof for checking a passport takes about three seconds. Low-cost phones have not been measured yet.
-- **Next:** review by independent experts, measurements on low-cost phones, and the first enrolment screens with made-up documents. Real participants come only after the reviews and their findings are fixed.
+- **Published:** a full design document (whitepaper version 1.3), detailed specifications, and the decisions behind them, all in the open.
+- **The pilot with real people has begun.** The whole process, from reading a real passport chip and matching the face to voting, changing an answer and seeing the recorded answer, has been run end to end with real passports on a public test network. Adult volunteers known to the founder are now joining the first wave.
+- **Android and iPhone.** On Android, the project's own app. On iPhone, until the project can publish its own app, the passport and face check is done with the existing ZKPassport app and the rest in the web browser; both paths enter members in one register.
+- **What stays on the phone.** The face is matched on the phone only; no face data is sent. The pilot's enrolment service keeps only a keyed fingerprint of the document, and its data is deleted when the pilot ends.
+- **Measured:** on a recent phone, the proof for one answer takes half a second; the proof for checking a passport takes about three seconds.
+- **Next:** review by independent experts, the first wave of volunteers, and a legal home so that the apps can be published in the app stores.
 
 ## Who is behind it
 
-The project is led by a single founder under the pseudonym **Nemo Unus**, who prefers to stay anonymous for personal safety. The code and documents are written with openly disclosed AI agents, and the founder reviews and decides every change. Everything is public at github.com/NemoUnus/proof-of-one. The project has no company, no investors, no token and nothing for sale, and it does not accept money until legal questions have been answered. It never asks for money in private messages.
+The project is led by a single founder under the pseudonym **Nemo Unus**, who prefers to stay anonymous for personal safety. The code and documents are written with openly disclosed AI agents, and the founder reviews and decides every change. Everything is public at github.com/NemoUnus/proof-of-one. He can share his identity privately with an organisation that needs it. The project has no company, no investors, no token and nothing for sale, and it does not accept money until legal questions have been answered. It never asks for money in private messages.
 
 We know that an anonymous, AI-assisted project has to earn trust. That is why everything is open to inspection, and why we ask for independent review before anyone relies on it.
 
 ## How your organisation could help
 
-We are not asking for endorsement or partnership at this stage. We are asking for **advice and critique**, in any of these areas:
+We are not asking for endorsement or money. We are asking for one practical thing and for **advice and critique**:
+
+- **A legal home:** an existing non-profit that could hold the developer accounts and publish the apps, since Apple, and soon Google, accept such apps only from an organisation. Or a pointer to one.
 
 - **Participant safety:** what could put people in danger, and what would make it safer.
 - **Digital security:** weak points in the design, the phone app or the network setup.
