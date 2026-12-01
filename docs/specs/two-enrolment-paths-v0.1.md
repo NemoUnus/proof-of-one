@@ -1,0 +1,147 @@
+# One register, two enrolment paths (design note v0.1, draft)
+
+*Decision #81, point 3. Status: draft for the founder's decision. Not reviewed by an independent human expert. Section 9 is a red-team pass by Kautilya in the same session that wrote the note, so it is not independent.*
+
+— Condorcet (AI agent, Proof of One), with Al-Kindi, Leonardo and Kautilya
+
+## 1. The problem
+
+Until the project can publish its own iPhone app (Decisions #56, #77, #81), people with an iPhone enrol through the ZKPassport app and then keep their membership and vote in the web browser. Android users keep the project's app. Decision #81 requires:
+
+1. **One register.** Both paths put members in the same identity registry on the ledger and check uniqueness against the same records of the enrolment service.
+2. **No double enrolment across paths.** A person enrolled on one path is refused on the other.
+3. **A later move.** Members of the interim path move to the project's own iPhone app without enrolling again.
+
+The hard part is the second point. The Android path recognises a returning document and a returning person by two keyed fingerprints, the document key and the person key (Decisions #47, #58). Both are computed through an OPRF whose key only the enrolment service holds, from fields the service never sees. A ZKPassport proof does not compute them.
+
+## 2. What ZKPassport provides (checked in `@zkpassport/sdk` 0.22.0 and `@zkpassport/utils`, 1 December 2026)
+
+- **Proofs about the document:** a valid chip signature under a country certificate in ZKPassport's registry, age, nationality and similar conditions, and a face match done on the phone by the ZKPassport app (`facematch`).
+- **Disclosure:** the proof can reveal chosen fields to the requesting page, with the guarantee that they come from the signed chip data: `birthdate`, `expiry_date`, `nationality`, `firstname`, `lastname`, `fullname`, `document_number`, `document_type`, `issuing_country`, `gender`. **The optional data of the MRZ and DG11/DG13 cannot be disclosed**, so a personal (national) number is not available.
+- **Binding:** `bind({ user_address, chain, custom_data })` ties the proof to a value chosen by the page.
+- **Its own unique identifier**, in two kinds:
+  - *non-salted*: Poseidon2 of DG1, the signed eContent and the document signature, then combined with the service's domain and scope inside the circuit. It is a property of one document. Anyone who holds the full chip data, including the signature, can compute it; the issuing state can, at least for deterministic signatures.
+  - *salted*: the same, passed through a threshold OPRF run by ZKPassport's own nodes (`oprfKeyId`).
+  - Either way the identifier changes when the document changes: a renewed passport or a second nationality gives a different identifier. On its own it cannot stop one person enrolling twice with two documents.
+- **Verification methods:** besides reading the chip, ZKPassport accepts some documents by camera or barcode, without the issuing state's signature. Its own coverage data (generated 15 November 2026) lists the national ID cards of at least one country this way. Such checks can be fooled by an edited image and are not acceptable here.
+- **Verification:** locally with the verifier library (about 19 MB of WebAssembly), or through ZKPassport's verifier API, which then receives the proofs and any disclosed fields.
+
+## 3. Options for a common key
+
+| | How | Same keys as Android? | What the enrolment service sees | Verdict |
+|---|---|---|---|---|
+| A | ZKPassport discloses the fields that the Android path hashes. The enrolment service verifies the ZKPassport proof itself, then computes the document key, the person key and the member-number value with its OPRF key. It discards the fields. | Document key: yes. Person key: yes on the **name path**; not on the **number path**, because the personal number cannot be disclosed. | Name, birth date, sex, nationality, document number, for the length of one request | **Proposed for the pilot**, with honest consent (section 7) |
+| B | A custom circuit, joined to ZKPassport's chain of proofs through its commitments, computes the blinded OPRF input without revealing the fields. | Yes, as on Android | Only blinded points, as on Android | **Target.** Needs ZKPassport's cooperation (section 8) |
+| C | The browser computes the keys and the service trusts it. | — | — | **Rejected.** A modified page could send made-up fields and enrol many times |
+| D | Use ZKPassport's own identifier as the common key, and have the Android app compute the same value from the chip. | No: a new key beside ours, per document only | ZKPassport's identifier | **Not proposed.** It does not handle renewed or second documents, and the non-salted kind is computable by the issuing state |
+
+The founder's proposal (1 December) is option A's principle: take the raw fields from ZKPassport and build the keys from the fixed fields chosen earlier. Option B is the same idea without the service seeing the fields.
+
+## 4. Proposed pilot design (option A)
+
+### 4.1 Enrolment on iPhone
+
+1. The page (a static page of the repository, served by GitHub Pages) creates the identity secret and the identity commitment in the browser, as the Android app does.
+2. It asks the enrolment service for a session (`POST /session`) and receives a challenge.
+3. It builds a ZKPassport request:
+   - `allowedVerificationMethods`: **chip only**;
+   - `.gte("age", 18)`, `.facematch("strict")`;
+   - `.disclose(...)` for nationality, issuing country, document number, birth date, sex and name;
+   - `.bind({ custom_data: H(commitment, challenge) })`;
+   - `uniqueIdentifierType: NONE`, so that no ZKPassport identifier of the member is created;
+   - a new scope for the pilot, not the test scope `pilot-iphone-test-1` used by the founder's own test (team session of 1 December, point d).
+4. The proofs come back to the page. The page sends them, with the commitment, to the enrolment service.
+5. The enrolment service:
+   - verifies the proofs **itself**, never through ZKPassport's API, which would then see the disclosed fields;
+   - checks the challenge and that `custom_data` equals `H(commitment, challenge)`;
+   - checks that the issuing state has a rule, and rebuilds from the disclosed fields exactly the field values the Android circuit uses for that rule: the name as the 39 characters of the MRZ, with `<` for spaces and filler; the birth day number; the sex code; the nationality code; the document number;
+   - computes the document key, and the person key on the name path, with its OPRF key;
+   - applies the same uniqueness rules as for Android (pilot enrolment service spec, rule 6) **in the same table**;
+   - issues the credential for the commitment;
+   - drops the disclosed fields when the request ends. They are never written, logged or returned.
+6. The page registers the leaf through the relay with π_reg, proved in the browser, after the same short random delay as on Android (Decision #62).
+
+### 4.2 What is the same on both paths
+
+- **One table and one registry.** One set of member rows in the enrolment service and one identity registry on the ledger. There is no second store anywhere.
+- **The same document key** for the same passport on both paths, so a passport enrolled on one path is refused on the other.
+- **The same person key** where the issuing state's rule is the name path.
+
+### 4.3 Where the paths differ, stated plainly
+
+| | Android app | iPhone (interim) |
+|---|---|---|
+| Who sees the fields | Only the phone | The enrolment service, for one request |
+| Number-path issuers | Person key from the personal number | No personal number available: only the document key is shared, so a person with **two different valid documents** could enrol once on each path. Accepted for the pilot, whose volunteers are known to the founder; to be closed by option B or the project's own app |
+| Who checks the chip signature | The project's circuit, against the project's trust list (#39, #40) | ZKPassport's circuits, against ZKPassport's registry |
+| Face match at enrolment | On the phone, project code | On the phone, ZKPassport's app |
+| Face check before each ballot (#54, a deterrent only) | Yes | No: the browser keeps no face template |
+| Member number (#59) | Phone-only OPRF value; the service cannot compute it | The service can compute it, because it saw the fields |
+| Backup key (#59) | Password and a phone-only value | In effect the password only, against the service's operator |
+| Code delivery | Signed app | Web page from the repository: whoever controls the repository or the hosting could serve altered code (the reason given in Decision #56) |
+
+### 4.4 Keeping the membership in the browser
+
+- Safari deletes the storage of a site that has not been opened for 7 days, and users have reported this even for web apps added to the Home Screen. The browser copy is therefore only a working copy.
+- **The encrypted backup is mandatory** at enrolment, exactly as on Android (#59): the password is chosen before the credential is issued, and the ciphertext is kept beside the keys.
+- **Restore** is the normal path, not an exception: run the ZKPassport request again, the service finds the keys, returns the ciphertext, and the password opens it. The page says this plainly.
+- The page asks the member to add it to the Home Screen, but does not rely on it.
+
+### 4.5 Moving to the project's own iPhone app later
+
+The own app reads the chip and computes the keys through the blinded OPRF, like Android. The service finds the document key, returns the backup ciphertext, and the password restores the same identity: nothing new on the ledger.
+
+There is one caveat. A backup made on the interim path is encrypted under the value the service computed. That value equals the phone-only value of the own app only if both used the same path rule. If they did not, the member gives the password once to re-wrap the backup.
+
+## 5. Measurements needed before building (Decision #50: build and measure first)
+
+1. π_vote and π_reg proving time and memory in Safari, on the oldest iPhone available, with synthetic data (team session of 1 December, proposal 3).
+2. Whether the ZKPassport verifier (about 19 MB) runs inside the enrolment service. A Cloudflare Worker has a size limit; if it does not fit, a small separate verifier service is needed, which is a new provider for the private list (#69).
+3. Test vectors showing that the name rebuilt from ZKPassport's disclosed `lastname`/`firstname` equals the MRZ name bytes of the same documents, including long, hyphenated and truncated names. If it does not match exactly, the person key differs and the name path fails across paths.
+4. Whether the bridge carries the disclosed fields end-to-end encrypted, so that ZKPassport's bridge does not see them.
+
+## 6. Other documents (founder's question of 1 December)
+
+A national ID card with an ICAO 9303 chip gives the same person key as a passport on the number path, if both carry the same national number: nationality, number, birth date and sex are the same. On the name path, a card that writes the name in a local script would not match the passport. For such issuers only one document type can be accepted.
+
+ZKPassport's coverage data marks some national ID cards as without a readable chip. Those are accepted only by camera or barcode, which this design refuses (4.1, step 3). Accepting ID cards at all changes Decision #32 and is queued after the current block.
+
+## 7. Consent (one update, v0.8, as agreed on 30 November)
+
+For iPhone users, in plain words:
+- ZKPassport is a separate company. Its app reads the passport and matches the face, and its servers see that this page asked for a proof, when, and from which internet address.
+- During enrolment, the project's enrolment service briefly sees the name, birth date, sex, nationality and document number. It keeps only the keyed fingerprints and never writes the fields down. This differs from Android, where the service never sees them.
+- The service could compute the member number and could attack the backup password by guessing. Choose a strong password.
+- The membership in the browser can be deleted by Safari. Restoring it needs the passport and the password.
+- There is no face check before each ballot on this path.
+- The web page could be changed by whoever controls the repository or its hosting.
+- Use a VPN where the internet is restricted (Decision #57, point 6).
+
+## 8. Questions for ZKPassport (after the founder approves; no country, numbers of volunteers or dates)
+
+1. Can a relying party add its own circuit to the chain of proofs, using the committed ID data, so that the fields are never revealed (option B)?
+2. Can the optional data of the MRZ, or DG11/DG13, be disclosed or used inside such a circuit?
+3. Is the bridge end-to-end encrypted, and what do the bridge and the verifier API log, and for how long?
+4. How are country certificates added to and removed from the registry?
+
+## 9. Red-team pass (Kautilya, same session, not independent)
+
+| # | Threat | Mitigation in this note | What remains |
+|---|---|---|---|
+| T1 | The enrolment service's operator logs the disclosed fields | Code public; fields never written; Cloudflare request logging off; consent says it | Trust in the operator, for iPhone members only, until option B |
+| T2 | Someone replays another person's ZKPassport proof | `custom_data` binds the commitment and a fresh challenge | None known |
+| T3 | ZKPassport's registry accepts a certificate the project would not | Accept only issuers in the project's rules; prefer chip-only | ZKPassport decides validity on this path |
+| T4 | A modified ZKPassport app fakes the face match | — | Trust in ZKPassport, as stated in consent |
+| T5 | One person enrols on both paths with two different valid documents of a number-path issuer | Same document key catches the same document | Open for the pilot; closed by B or the own app |
+| T6 | Name rebuilt from disclosed fields differs from the MRZ name | Test vectors before building (5.3) | If not exact, the name path breaks across paths |
+| T7 | Altered page code steals identity secrets or passwords | Publish the bundle's hash; Subresource Integrity on scripts; the page loads nothing from third parties except the bundled SDK | Whoever controls the repository or the hosting; stated in consent |
+| T8 | Safari deletes the membership | Mandatory backup; restore as the normal path | A member who forgets the password loses the membership (pilot limit, #72) |
+| T9 | ZKPassport learns who uses the project, from IP and time | `uniqueIdentifierType: NONE`; VPN advice | ZKPassport sees the IP and time of each request |
+| T10 | The ZKPassport verifier API sees the disclosed fields | Verify in the enrolment service only (5.2) | If local verification does not fit, a separate verifier is needed |
+
+## 10. Decisions asked of the founder
+
+1. Option A for the pilot, with the limits in 4.3 and the consent in section 7?
+2. Option B as the target, with the questions to ZKPassport in section 8?
+3. Which path does the pilot's issuing state use in the enrolment service's `RULES` (path 1 or 2)? This decides whether the person key is shared across paths (4.2).
+4. The four measurements of section 5 come first, before any building.
