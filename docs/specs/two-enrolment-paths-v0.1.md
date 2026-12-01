@@ -54,6 +54,7 @@ The founder's proposal (1 December) is option A's principle: take the raw fields
 5. The enrolment service:
    - verifies the proofs **itself**, never through ZKPassport's API, which would then see the disclosed fields;
    - checks the challenge and that `custom_data` equals `H(commitment, challenge)`;
+   - checks that the disclosed expiry date is not past, as the Android proof does;
    - checks that the issuing state has a rule, and rebuilds from the disclosed fields exactly the field values the Android circuit uses for that rule: the name as the 39 characters of the MRZ, with `<` for spaces and filler; the birth day number; the sex code; the nationality code; the document number;
    - computes the document key, and the person key on the name path, with its OPRF key;
    - applies the same uniqueness rules as for Android (pilot enrolment service spec, rule 6) **in the same table**;
@@ -66,6 +67,37 @@ The founder's proposal (1 December) is option A's principle: take the raw fields
 - **One table and one registry.** One set of member rows in the enrolment service and one identity registry on the ledger. There is no second store anywhere.
 - **The same document key** for the same passport on both paths, so a passport enrolled on one path is refused on the other.
 - **The same person key** where the issuing state's rule is the name path.
+
+### 4.2a The pilot's issuing state (founder, 1 December)
+
+The pilot's issuing state uses the **number path, with the number taken from DG13** (`path 1`, `pnSrc 1`). ZKPassport cannot disclose DG13, so for the pilot:
+- only the **document key** is shared across paths. The same passport is always refused on the other path;
+- an iPhone member's row holds the document key and no person key. The encrypted backup is kept beside the document key, and the member number of #59 is derived from the document key's OPRF value. After a passport renewal, an iPhone member therefore cannot restore and gets a different number. This is a pilot limit;
+- a person holding two different valid passports could enrol once on each path (T5). Accepted for the pilot, whose volunteers are known to the founder.
+  - *Founder, 1 December:* a state issues a new passport only after cancelling the previous one, so one person cannot hold two valid passports of the same state. Two gaps remain in principle: a cancelled passport whose chip still works and has not yet expired, since cancellation is recorded only in the state's systems and is invisible on the chip; and passports of two different states.
+  - *Founder's test, 1 December:* in the ZKPassport app, the chips of two of the founder's cancelled, expired passports of the pilot's issuing state could not be read at all. A later try the same evening read the chip of a third cancelled passport of the same state, from a member of the founder's family. **So a cancelled passport's chip can still be readable**, and its signature still verifies. That passport had expired, so the expiry check (step 5 below, and π_doc on Android) refuses it. Whether such a passport can be used depends on its expiry date: only a passport cancelled before its expiry, for example one renewed early or reported lost and later found, remains a gap. A cancelled passport that has not expired would give a second document key; see 4.2b.
+
+**Founder's decision, 1 December:** for now the key shared across paths is the passport number, which is the document key (issuing state and document number) that both paths already compute; no circuit change. Recorded for later: a third keyed fingerprint built from the name, birth date and sex, computed on both paths, would let the service recognise the same person across paths. On Android it needs a change to the document circuit, and with no face comparison on the service a match could wrongly refuse a different person with the same name and birth date.
+
+### 4.2b A cancelled passport that has not expired (open, 1 December)
+
+If a cancelled passport is still readable and not yet expired, its holder has two passports that pass every check: the new one and the old one. They have different document keys.
+- **Android only:** both passports give the same person key, from the national number in DG13, so the second enrolment is refused. No gap.
+- **iPhone only:** the service sees the name, birth date and sex. It can compute a name-based key from them and refuse a second iPhone enrolment of the same person. This needs no circuit change.
+- **One on each path:** only closed if the Android proof also outputs the name-based key, which changes the document circuit (a new proving key, a new verifier contract and app version).
+
+### 4.2c A name key on both paths (founder's proposal, 1 December; Decision #83)
+
+Every member gets a third keyed fingerprint, the **name key**, on both paths: nationality, the MRZ name, birth date and sex, through the same OPRF. It is the formula of the name-path person key (tag 2), computed for every document whatever the issuer's rule.
+- **Android:** the document circuit outputs the name key beside the person key and the document key, from a third blinded point. This changes the circuit: a new proving key, a new verifier contract on the test network, a new enrolment-service version and app v0.19. Enrolments made before the change are redone; the pilot has not started.
+- **iPhone:** the service computes it from the disclosed fields, after rebuilding the MRZ name exactly (measurement 5.3).
+
+Matching order (the founder's rule):
+1. The **document key**, always: the same passport is refused on any path.
+2. The **person key**, whenever both the new enrolment and the stored member have one: a match is refused. If both have person keys and they differ, the name key is **not** used, because two different national numbers mean two different people even with the same name and birth date.
+3. The **name key**, only when the new enrolment or the stored member has no person key (an iPhone enrolment, or a name-path issuer): a match is refused.
+
+This closes the gap of 4.2b across paths. What remains: two different people with the same name, birth date, sex and nationality, where one of them enrolled on iPhone; the second is wrongly refused. This is rare among the pilot's volunteers, and the refusal tells them to contact the coordinator.
 
 ### 4.3 Where the paths differ, stated plainly
 
@@ -95,7 +127,7 @@ There is one caveat. A backup made on the interim path is encrypted under the va
 
 ## 5. Measurements needed before building (Decision #50: build and measure first)
 
-1. π_vote and π_reg proving time and memory in Safari, on the oldest iPhone available, with synthetic data (team session of 1 December, proposal 3).
+1. π_vote and π_reg proving time and memory in Safari, with synthetic data (team session of 1 December, proposal 3). *Founder, 1 December: most iPhone users in the pilot have an iPhone 13 or later, so older models are not a priority; the measurement is made on the founder's own iPhone as part of normal testing, not as a separate step before building.*
 2. Whether the ZKPassport verifier (about 19 MB) runs inside the enrolment service. A Cloudflare Worker has a size limit; if it does not fit, a small separate verifier service is needed, which is a new provider for the private list (#69).
 3. Test vectors showing that the name rebuilt from ZKPassport's disclosed `lastname`/`firstname` equals the MRZ name bytes of the same documents, including long, hyphenated and truncated names. If it does not match exactly, the person key differs and the name path fails across paths.
 4. Whether the bridge carries the disclosed fields end-to-end encrypted, so that ZKPassport's bridge does not see them.
@@ -141,7 +173,7 @@ For iPhone users, in plain words:
 
 ## 10. Decisions asked of the founder
 
-1. Option A for the pilot, with the limits in 4.3 and the consent in section 7?
-2. Option B as the target, with the questions to ZKPassport in section 8?
-3. Which path does the pilot's issuing state use in the enrolment service's `RULES` (path 1 or 2)? This decides whether the person key is shared across paths (4.2).
-4. The four measurements of section 5 come first, before any building.
+1. Option A for the pilot, with the limits in 4.3 and the consent in section 7? **Approved by the founder on 1 December.**
+2. Option B as the target, with the questions to ZKPassport in section 8? *Assumed yes on 1 December, to be confirmed; no e-mail is sent before the founder approves its text.*
+3. ~~Which path does the pilot's issuing state use?~~ Answered on 1 December: path 1, number from DG13 (4.2a).
+4. Measurements 2 to 4 of section 5 come first, before any building; measurement 1 is part of normal testing.
