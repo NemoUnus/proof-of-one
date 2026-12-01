@@ -1,0 +1,130 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Proof of One — Introduction</title>
+<style>
+@page { size:A4; margin:16mm 17mm 18mm 17mm; }
+:root{ --ink:#12233D; --text:#1f2937; --muted:#6b7280; --teal:#1F7F84; --line:#e5e7eb; --tint:#f4f8f8; }
+*{ box-sizing:border-box; }
+body{ margin:0; font-family:"Lora",Georgia,serif; font-size:9.9pt; line-height:1.55; color:var(--text); }
+.sans{ font-family:"Inter",sans-serif; }
+header{ display:flex; align-items:center; gap:10px; padding-bottom:9mm; }
+header svg{ width:30px; height:30px; }
+header .wm{ font-family:"Inter"; font-weight:600; font-size:12pt; color:var(--ink); letter-spacing:.2px; }
+header .meta{ margin-left:auto; font-family:"Inter"; font-size:7.6pt; color:var(--muted); text-align:right; line-height:1.4; }
+h1{ font-family:"Inter Display","Inter"; font-weight:600; font-size:27pt; line-height:1.12; color:var(--ink); margin:0 0 5mm; letter-spacing:-.4px; max-width:150mm; }
+.lead{ font-size:12pt; line-height:1.5; color:var(--text); max-width:150mm; margin:0 0 8mm; }
+.rule{ height:2px; width:22mm; background:var(--teal); margin:0 0 8mm; }
+section{ margin:0 0 7mm; break-inside:auto; }
+.label{ font-family:"Inter"; font-size:7.6pt; font-weight:600; text-transform:uppercase; letter-spacing:1.4px; color:var(--teal); margin:0 0 2.5mm; }
+h2{ font-family:"Inter"; font-weight:600; font-size:14pt; color:var(--ink); margin:0 0 3mm; letter-spacing:-.2px; break-after:avoid; }
+p{ margin:0 0 2.5mm; }
+b{ color:var(--ink); font-weight:600; }
+ul.plain{ list-style:none; padding:0; margin:0; }
+ul.plain li{ padding:0 0 0 4.5mm; position:relative; margin:0 0 2.2mm; }
+ul.plain li::before{ content:""; position:absolute; left:0; top:.62em; width:5px; height:5px; border-radius:50%; background:var(--teal); }
+.grid4{ display:grid; grid-template-columns:1fr 1fr; gap:4mm 6mm; margin:3mm 0 3mm; }
+.card .n{ font-family:"Inter"; font-weight:600; font-size:8pt; color:var(--teal); letter-spacing:1px; }
+.card h3{ font-family:"Inter"; font-size:10.5pt; font-weight:600; color:var(--ink); margin:1mm 0 1mm; }
+.card p{ margin:0; font-size:9.4pt; }
+.card{ border-top:1px solid var(--ink); padding-top:2.5mm; break-inside:avoid; }
+.steps{ display:grid; grid-template-columns:repeat(3,1fr); gap:6mm; margin-top:3mm; }
+.step{ break-inside:avoid; }
+.step .big{ font-family:"Inter Display","Inter"; font-weight:300; font-size:26pt; color:var(--teal); line-height:1; }
+.step h3{ font-family:"Inter"; font-size:10.5pt; font-weight:600; color:var(--ink); margin:2mm 0 1mm; }
+.step p{ font-size:9.3pt; margin:0; }
+.limits li{ break-inside:avoid; }
+dl.status{ margin:3mm 0 0; } dl.status .row{ display:grid; grid-template-columns:34mm 1fr; gap:0 6mm; margin:0 0 2mm; break-inside:avoid; }
+dl.status dt{ font-family:"Inter"; font-weight:600; font-size:8.6pt; color:var(--ink); padding-top:.5mm; }
+dl.status dd{ margin:0; }
+.ask{ background:var(--tint); padding:6mm 7mm; border-radius:2px; break-inside:avoid; }
+.ask .first{ border-left:2px solid var(--teal); padding-left:4mm; margin:2mm 0 4mm; }
+.contact{ display:flex; gap:10mm; margin-top:7mm; font-family:"Inter"; font-size:8.6pt; color:var(--muted); border-top:1px solid var(--line); padding-top:3.5mm; }
+.contact b{ color:var(--ink); }
+.pb{ break-before:page; }
+</style></head><body>
+
+<header><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" ><g fill="none" stroke="#12233D" stroke-width="6" stroke-linecap="round"><circle cx="60" cy="62" r="50" stroke-dasharray="232 82" transform="rotate(122 60 62)"/><circle cx="60" cy="62" r="38" stroke-dasharray="178 61" transform="rotate(118 60 62)"/><circle cx="60" cy="62" r="26" stroke-dasharray="116 47" transform="rotate(130 60 62)"/></g><path d="M52 57 L61 49 L61 80" fill="none" stroke="#1F7F84" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="wm">Proof of One</span>
+<span class="meta">An introduction · December 2026<br>Early pilot, not yet independently reviewed</span></header>
+
+<h1>Open, verifiable polls in which each person takes part once.</h1>
+<p class="lead">And no one can see how anyone answered.</p>
+<div class="rule"></div>
+
+<section>
+<div class="label">Why this matters</div>
+<p>Public opinion is hard to measure honestly, and hardest where it matters most.</p>
+<ul class="plain">
+<li><b>Online polls and petitions can be faked.</b> Software can pose as thousands of people, and one person can answer many times. As AI agents spread, this gets cheaper every year.</li>
+<li><b>Published results cannot be checked.</b> People have to trust whoever ran the poll, and nobody outside can recount.</li>
+<li><b>Where speaking openly is risky, honest answers are rare.</b> Many people will not tell a pollster, a website or a phone survey what they really think if their answer could be traced back to them.</li>
+</ul>
+<p>A tool that gave everyone a safe, private way to be counted, once each, with results anyone can check, would help journalists, researchers, communities and decision-makers everywhere. It would help most where opinion is otherwise unheard.</p>
+</section>
+
+<section>
+<div class="label">What Proof of One is</div>
+<h2>An open-source, non-commercial system for opinion polls</h2>
+<div class="grid4">
+<div class="card"><div class="n">01</div><h3>One person, one voice</h3><p>Each participant joins once, by holding their chip passport or chip ID card to an ordinary phone and matching their live face to the photo in the chip. A person cannot join twice, and computer programs cannot join at all.</p></div>
+<div class="card"><div class="n">02</div><h3>Private answers</h3><p>Answers are locked with encryption on the phone. Only the totals are ever unlocked. The people who run the system cannot see who answered what.</p></div>
+<div class="card"><div class="n">03</div><h3>Each person can check their own answer</h3><p>After answering, the phone reads the public record and shows the answer that was recorded.</p></div>
+<div class="card"><div class="n">04</div><h3>Anyone can recount</h3><p>The locked answers are kept on a public ledger, and the totals can be checked by anyone without trusting the operators.</p></div>
+</div>
+<p>Taking part is free. The participants themselves choose which questions are asked, region by region, with a global track for questions that concern everyone.</p>
+</section>
+
+<section class="pb">
+<div class="label">How it works</div>
+<h2>Three steps</h2>
+<div class="steps">
+<div class="step"><div class="big">1</div><h3>Join once</h3><p>The phone checks the document and the face. Nothing personal is put on the public ledger. The phone receives an anonymous membership that cannot be traced back to the document.</p></div>
+<div class="step"><div class="big">2</div><h3>Answer</h3><p>The phone locks the answer and attaches a mathematical proof (a “zero-knowledge proof”) that it comes from a real, eligible member who has not answered before. The proof says nothing about which member.</p></div>
+<div class="step"><div class="big">3</div><h3>Count</h3><p>The locked answers are added up while still locked. Several independent key holders together unlock only the totals, with proofs that anyone can check, and the design accepts a result only with a proof that it is correct.</p></div>
+</div>
+</section>
+
+<section class="limits">
+<div class="label">What it does not promise</div>
+<h2>We would rather be trusted for our limits than for our claims</h2>
+<ul class="plain">
+<li><b>It has not been independently reviewed.</b> No independent human expert has reviewed it yet. A small pilot with adult volunteers runs before that review: they are told so, give informed consent, and answer a harmless question.</li>
+<li><b>It does not hide from everyone that someone took part.</b> Someone who watches a person's internet connection, or holds their unlocked phone, may be able to tell that they answered, though not what they answered once the short receipt period is over.</li>
+<li><b>A state that issues passports could create false identities.</b> The design makes this costly and visible, but cannot fully prevent it.</li>
+<li><b>Not everyone can join yet.</b> Only about one person in six worldwide has a chip document that a phone can read, with large gaps in South Asia and Africa. For people without a suitable phone, one phone can hold the memberships of up to four people, each opened with its own password.</li>
+<li><b>A lost or stolen phone's membership cannot yet be cancelled in the pilot.</b> The final version is to offer this, after a waiting period for safety.</li>
+<li><b>These are opinion polls, not elections.</b> Results are not legally binding.</li>
+</ul>
+</section>
+
+<section>
+<div class="label">Where it stands · December 2026</div>
+<dl class="status">
+<div class="row"><dt>Published</dt><dd>A full design document (whitepaper version 1.3), detailed specifications, and the decisions behind them, all in the open.</dd></div>
+<div class="row"><dt>Pilot</dt><dd>The pilot with real people has begun. The whole process, from reading a real passport chip and matching the face to voting, changing an answer and seeing the recorded answer, has been run end to end with real passports on a public test network. Adult volunteers known to the founder are now joining the first wave.</dd></div>
+<div class="row"><dt>Android and iPhone</dt><dd>On Android, the project's own app. On iPhone, until the project can publish its own app, the passport and face check is done with the existing ZKPassport app and the rest in the web browser; both paths enter members in one register.</dd></div>
+<div class="row"><dt>On the phone</dt><dd>The face is matched on the phone only; no face data is sent. The pilot's enrolment service keeps only a keyed fingerprint of the document, and its data is deleted when the pilot ends.</dd></div>
+<div class="row"><dt>Measured</dt><dd>On a recent phone, the proof for one answer takes half a second; the proof for checking a passport takes about three seconds.</dd></div>
+<div class="row"><dt>Next</dt><dd>Review by independent experts, the first wave of volunteers, and a legal home so that the apps can be published in the app stores.</dd></div>
+</dl>
+</section>
+
+<section>
+<div class="label">Who is behind it</div>
+<p>The project is led by a single founder under the pseudonym <b>Nemo Unus</b>, who prefers to stay anonymous for personal safety. The code and documents are written with openly disclosed AI agents, and the founder reviews and decides every change. Everything is public at github.com/NemoUnus/proof-of-one. He can share his identity privately with an organisation that needs it. The project has no company, no investors, no token and nothing for sale, and it does not accept money until legal questions have been answered. It never asks for money in private messages.</p>
+<p>We know that an anonymous, AI-assisted project has to earn trust. That is why everything is open to inspection, and why we are seeking independent review.</p>
+</section>
+
+<section class="ask">
+<div class="label">How your organisation could help</div>
+<p>We are not asking for endorsement or money. We are asking for one practical thing, and for advice and critique.</p>
+<div class="first"><b>A legal home.</b> An existing non-profit that could hold the developer accounts and publish the apps, since Apple, and soon Google, accept such apps only from an organisation. Or a pointer to one.</div>
+<ul class="plain">
+<li><b>Participant safety:</b> what could put people in danger, and what would make it safer.</li>
+<li><b>Digital security:</b> weak points in the design, the phone app or the network setup.</li>
+<li><b>Data protection and law:</b> face data, identity documents and running polls across borders.</li>
+<li><b>Polling methods:</b> how to make results meaningful and honest.</li>
+<li><b>Review and audit:</b> introductions to people or programmes that review open-source tools for internet freedom.</li>
+</ul>
+<p style="margin-top:3mm">A short reply naming the biggest problem you see would already help.</p>
+</section>
+
+<div class="contact"><span><b>Read more</b><br>github.com/NemoUnus/proof-of-one</span><span><b>Contact</b><br>NemoUnus@proton.me</span><span><b>Licence</b><br>CC BY-SA 4.0</span></div>
+</body></html>

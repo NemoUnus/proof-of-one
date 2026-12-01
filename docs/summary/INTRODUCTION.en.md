@@ -57,14 +57,13 @@ We would rather be trusted for our limits than for our claims.
 
 The project is led by a single founder under the pseudonym **Nemo Unus**, who prefers to stay anonymous for personal safety. The code and documents are written with openly disclosed AI agents, and the founder reviews and decides every change. Everything is public at github.com/NemoUnus/proof-of-one. He can share his identity privately with an organisation that needs it. The project has no company, no investors, no token and nothing for sale, and it does not accept money until legal questions have been answered. It never asks for money in private messages.
 
-We know that an anonymous, AI-assisted project has to earn trust. That is why everything is open to inspection, and why we ask for independent review before anyone relies on it.
+We know that an anonymous, AI-assisted project has to earn trust. That is why everything is open to inspection, and why we are seeking independent review.
 
 ## How your organisation could help
 
 We are not asking for endorsement or money. We are asking for one practical thing and for **advice and critique**:
 
 - **A legal home:** an existing non-profit that could hold the developer accounts and publish the apps, since Apple, and soon Google, accept such apps only from an organisation. Or a pointer to one.
-
 - **Participant safety:** what could put people in danger, and what would make it safer.
 - **Digital security:** weak points in the design, the phone app or the network setup.
 - **Data protection and law:** face data, identity documents and running polls across borders.
