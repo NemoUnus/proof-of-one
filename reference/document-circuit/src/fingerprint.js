@@ -164,6 +164,8 @@ async function init() {
     throw new Error("unknown path");
   }
   const documentValues = (f) => [f.issuer, f.docNumber, 0n, 0n, 0n];
+  // Decision #83: the name key, for every document whatever its path (the name path's values).
+  const nameValues = (f) => [f.natCode, f.name0, f.name1, f.birthDay, f.sexCode];
 
   // Phone: a random odd blinding scalar in [1, ℓ) (odd, so that Z = r·W fixes W, see spec).
   function randomR() {
@@ -193,24 +195,27 @@ async function init() {
     return { W, F: H([DST_F, ...x, ...W]) };
   }
 
-  // Phone, round 1: the two points to send, blinded. Round 2: with the service's answers,
+  // Phone, round 1: the three points to send, blinded. Round 2: with the service's answers,
   // the fingerprints and the inputs of π_doc's DocumentKeys (circuits/lib/fingerprint.circom).
   function prepare(dg1, currentYear, path, rule = null) {
     if (rule && BigInt(path) !== PATH_NUMBER) throw new Error("a DG13 rule applies to path 1 only");
     const f = fields(dg1, currentYear);
     const one = (tag, vals) => { const h = hashToCurve(tag, vals), r = randomR(); return { x: h.x, hints: h.hints, r, B: blind(h.x, r) }; };
-    return { f, path: BigInt(path), rule, person: one(BigInt(path), personValues(f, path, rule)), document: one(TAG_DOCUMENT, documentValues(f)) };
+    return { f, path: BigInt(path), rule, person: one(BigInt(path), personValues(f, path, rule)), document: one(TAG_DOCUMENT, documentValues(f)),
+      name: one(PATH_NAME, nameValues(f)) };
   }
   const inv8 = inv(8n, L);
-  function complete(prep, Zp, Zd) {
+  function complete(prep, Zp, Zd, Zn) {
+    if (!Zn) throw new Error("the name key's answer is missing (Decision #83)");
     const fin = (o, Zx) => ({ ...finish(o.x, o.r, Zx), Zx });
-    const p = fin(prep.person, Zp), d = fin(prep.document, Zd);
+    const p = fin(prep.person, Zp), d = fin(prep.document, Zd), n = fin(prep.name, Zn);
     const io = (o, w) => ({ V: o.hints.map((h) => h.v), E: o.hints.map((h) => h.e), R: o.r, Vw: mul(w.W, inv8), B: o.B, Z: w.Zx });
-    const P_ = io(prep.person, p), D_ = io(prep.document, d);
+    const P_ = io(prep.person, p), D_ = io(prep.document, d), N_ = io(prep.name, n);
     return {
-      personKey: p.F, documentKey: d.F, issuer: prep.f.issuer,
+      personKey: p.F, documentKey: d.F, nameKey: n.F, issuer: prep.f.issuer,
       input: { path: prep.path, pnSrc: prep.rule ? 1n : 0n, pV: P_.V, pE: P_.E, pR: P_.R, pVw: P_.Vw, pB: P_.B, pZ: P_.Z,
-        dV: D_.V, dE: D_.E, dR: D_.R, dVw: D_.Vw, dB: D_.B, dZ: D_.Z },
+        dV: D_.V, dE: D_.E, dR: D_.R, dVw: D_.Vw, dB: D_.B, dZ: D_.Z,
+        nV: N_.V, nE: N_.E, nR: N_.R, nVw: N_.Vw, nB: N_.B, nZ: N_.Z },
     };
   }
 
@@ -221,7 +226,7 @@ async function init() {
     return { numberSeed, backupSeed, memberNumber: memberNumber(numberSeed) };
   }
 
-  return { P, L, G, H, add, mul, valid, map, hashToCurve, prepare, complete, memberSeeds, dg13Field, fields, personValues, documentValues, randomR, blind, evaluate,
+  return { P, L, G, H, add, mul, valid, map, hashToCurve, prepare, complete, memberSeeds, dg13Field, fields, personValues, documentValues, nameValues, randomR, blind, evaluate,
     verifyEvaluation, finish, keyOf: (k) => mul(G, k), PATH_NUMBER, PATH_NAME, TAG_DOCUMENT };
 }
 

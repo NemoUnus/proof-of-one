@@ -125,7 +125,7 @@ class DocProofActivity : Activity() {
                 val prep = JSONObject(NativeProver.fpPrepare(h, hexOf(chip.dg1), LocalDate.now(ZoneOffset.UTC).year, path,
                     if (tag != null) hexOf(chip.dg13!!) else "", tag ?: 0))
                 if (prep.has("error")) error("fingerprint, round 1: " + prep.getString("error"))
-                val ans = JSONObject(NativeProver.fpTestService(h, TEST_SERVICE_KEY, prep.getJSONArray("pB").toString(), prep.getJSONArray("dB").toString()))
+                val ans = JSONObject(NativeProver.fpTestService(h, TEST_SERVICE_KEY, prep.getJSONArray("pB").toString(), prep.getJSONArray("dB").toString(), prep.getJSONArray("nB").toString()))
                 if (ans.has("error")) error("test service: " + ans.getString("error"))
                 val keys = NativeProver.fpComplete(h, prep.toString(), ans.getJSONArray("K").toString(), ans.toString())
                 if (JSONObject(keys).has("error")) error("fingerprint, round 2: " + JSONObject(keys).getString("error"))
@@ -137,7 +137,7 @@ class DocProofActivity : Activity() {
                 val mem = ActivityManager.MemoryInfo().also { (getSystemService(ACTIVITY_SERVICE) as ActivityManager).getMemoryInfo(it) }
                 val lines = mutableListOf(
                     "Proof of One enrolment proof test v0.3 (real passport, run $runs)",
-                    "proof: pi_doc suite ${b.suite.id}, 913,581 constraints (keyed fingerprints, DG13), TEST-ONLY key and one-signer test tree",
+                    "proof: pi_doc suite ${b.suite.id}, 920,845 constraints (keyed fingerprints with the name key, DG13), TEST-ONLY key and one-signer test tree",
                     "input: eContent ${b.eLen}/${DocInput.MAX_E} B, signed attributes ${b.saLen}/${DocInput.MAX_SA} B after padding",
                 )
                 val ok: Boolean

@@ -8,7 +8,7 @@ The service is the only server in the pilot that knows anything about a member's
 
 | The service receives | The service never receives |
 |---|---|
-| blinded points `pB`, `dB` (random-looking); the proof π_doc and its public signals: birth day, sex code, nationality code, expiry month, the face commitment `cFace`, the two keyed fingerprints, the issuing state, the path; the commitment `cm` | the face, the chip photo, the MRZ, the document number, the personal number, the name, the identity secret, the identity leaf |
+| blinded points `pB`, `dB`, `nB` (random-looking); the proof π_doc and its public signals: birth day, sex code, nationality code, expiry month, the face commitment `cFace`, the three keyed fingerprints (person, document and name key, Decision #83), the issuing state, the path; the commitment `cm` | the face, the chip photo, the MRZ, the document number, the personal number, the name, the identity secret, the identity leaf |
 
 It stores, per enrolled member, only: person key `Fp`, document key `Fd`, issuing state, path, the time of enrolment. Deleted after the pilot (Decision #57, point 5).
 
@@ -19,8 +19,8 @@ Phone                                   Service                              Tes
   1. GET /info  ───────────────────────►  OPRF key K, credential key set, rules,
                                            tree of checked signers (root), counts
   2. POST /session {issuer} ──────────►  challenge (random), session id
-  3. POST /evaluate {session, pB, dB} ─►  Z = k·B for both, DLEQ proofs
-     (fingerprint round 2 on the phone; π_doc with challenge, pB, pZ, dB, dZ)
+  3. POST /evaluate {session, pB, dB, nB} ─►  Z = k·B for all three, DLEQ proofs
+     (fingerprint round 2 on the phone; π_doc with challenge, pB, pZ, dB, dZ, nB, nZ)
   4. POST /enrol {session, π_doc, cm} ►  checks (§3); reserves Fp, Fd;
                                          signs the credential  ◄─────────────  verifies π_doc by eth_call
      ◄──────────────────────────────────  credential (σ, rn, link, epoch)
@@ -31,11 +31,11 @@ Phone                                   Service                              Tes
 ## 3. Checks at enrolment (step 4)
 
 1. The session exists, is less than 10 minutes old, and has had exactly one evaluation.
-2. The proof's public inputs equal the session's: `challenge`, `pB`, `pZ`, `dB`, `dZ`; `cm` as sent; `today` within one day of the service's date; `currentYear` this year.
+2. The proof's public inputs equal the session's: `challenge`, `pB`, `pZ`, `dB`, `dZ`, `nB`, `nZ`; `cm` as sent; `today` within one day of the service's date; `currentYear` this year.
 3. `dscRoot` is the current root of the tree of checked signers (§5).
 4. The issuing state has a rule, and `path`, `pnSrc`, `pnTag` are the rule's.
 5. π_doc verifies.
-6. Uniqueness (Decision #47, pilot form): a known `Fd` is the same document again; a known `Fp` is the same person with another document. Both are refused in the pilot, which has no face comparison on the service; a member who lost a phone re-enrols through the recovery path (Decision #52). `Fp` and `Fd` are inserted in one transaction with unique constraints, so two enrolments with one document cannot both pass (Decision #43, point 2).
+6. Uniqueness (Decision #47, pilot form): a known `Fd` is the same document again; a known `Fp` is the same person with another document. Both are refused in the pilot, which has no face comparison on the service; a member who lost a phone re-enrols through the recovery path (Decision #52). `Fp` and `Fd` are inserted in one transaction with unique constraints, so two enrolments with one document cannot both pass (Decision #43, point 2). Since Decision #83 the name key `Fn` is kept too and checked in the same statement, only against members without a person key (the interim iPhone path): a match is refused and the person is told to contact the coordinator.
 7. The credential is signed as the enclave's `issue()` does (`reference/enrolment-circuit/src/enrolment.js`): message `H(CREDENTIAL_MSG, attributes, cm, rn, epoch)`, EdDSA-Poseidon, with the revocation handle `rn` derived from a separate secret.
 
 ## 4. Platform and limits

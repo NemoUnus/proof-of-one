@@ -260,14 +260,19 @@ template Dg13Field(MAXL) {
     value <== v;
 }
 
-// The two keys of a TD3 passport (Decision #47), from the signed DG1 and, where the
-// issuer's rule says so, the signed DG13.
+// The three keys of a TD3 passport (Decisions #47 and #83), from the signed DG1 and, where
+// the issuer's rule says so, the signed DG13.
 //   person key (tag = path): path 1, personal number from the MRZ (pnSrc 0):
 //                                    (nationality, personal number, 0, birth day, sex)
 //                            path 1, personal number from DG13 (pnSrc 1):
 //                                    (nationality, field value left-aligned in 31 bytes, its length, birth day, sex)
 //                            path 2, name:            (nationality, name[0..31), name[31..39), birth day, sex)
 //   document key (tag 3):    (issuing state, document number, 0, 0, 0)
+//   name key (tag 2):        (nationality, name[0..31), name[31..39), birth day, sex), for every
+//                            document whatever the path: the formula of the name path, so that
+//                            the interim iPhone path, which cannot read DG13, computes the same
+//                            key from the disclosed fields (Decision #83). For a name-path
+//                            issuer it equals the person key.
 // The path is a public input: the service accepts only the path its rules give for the
 // issuing state (output `issuer`), so a person cannot pick a second path.
 template DocumentKeys() {
@@ -281,9 +286,11 @@ template DocumentKeys() {
     signal input pnLen;
     signal input pV[2]; signal input pE[2]; signal input pR; signal input pVw[2]; signal input pB[2]; signal input pZ[2];
     signal input dV[2]; signal input dE[2]; signal input dR; signal input dVw[2]; signal input dB[2]; signal input dZ[2];
+    signal input nV[2]; signal input nE[2]; signal input nR; signal input nVw[2]; signal input nB[2]; signal input nZ[2];
     signal output personKey;
     signal output documentKey;
     signal output issuer;
+    signal output nameKey;
 
     var L1 = 5;
     var L2 = 5 + 44;
@@ -324,4 +331,10 @@ template DocumentKeys() {
     dk.vals[0] <== issuer; dk.vals[1] <== docNo; dk.vals[2] <== 0; dk.vals[3] <== 0; dk.vals[4] <== 0;
     dk.v <== dV; dk.e <== dE; dk.r <== dR; dk.V <== dVw; dk.B <== dB; dk.Z <== dZ;
     documentKey <== dk.F;
+
+    component nk = KeyedFingerprint();
+    nk.tag <== 2;
+    nk.vals[0] <== natCode; nk.vals[1] <== name0; nk.vals[2] <== name1; nk.vals[3] <== birthDay; nk.vals[4] <== sexCode;
+    nk.v <== nV; nk.e <== nE; nk.r <== nR; nk.V <== nVw; nk.B <== nB; nk.Z <== nZ;
+    nameKey <== nk.F;
 }

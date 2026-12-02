@@ -63,6 +63,7 @@ test("keyed fingerprints (step 8): the proof outputs the reference person and do
   const w = await wit(inputFor(doc, s2a, 0, { keys }));
   assert.equal(w.outputs.personKey, keys.personKey);
   assert.equal(w.outputs.documentKey, keys.documentKey);
+  assert.equal(w.outputs.nameKey, keys.nameKey); // Decision #83
   assert.equal(w.outputs.issuer, D.natCodeOf("UTO"));
   // a renewed passport of the same person: same person key, new document key
   const renewed = I.issueDocument(s2a, { personal: "0012345678<<<<", birth: "880101", sex: "F", expiry: "360101", number: "R00000001" });

@@ -449,13 +449,14 @@ mod android {
     /// TEST ONLY: a synthetic service's answer, for the test screen before the real service.
     #[no_mangle]
     pub extern "system" fn Java_io_github_nemounus_proofofone_reader_NativeProver_fpTestService<'l>(
-        mut env: JNIEnv<'l>, _c: JClass<'l>, graph: JString<'l>, k: JString<'l>, pb: JString<'l>, db: JString<'l>,
+        mut env: JNIEnv<'l>, _c: JClass<'l>, graph: JString<'l>, k: JString<'l>, pb: JString<'l>, db: JString<'l>, nb: JString<'l>,
     ) -> jstring {
         let r = (|| -> Result<serde_json::Value, super::Error> {
             let g = std::fs::read(s(&mut env, &graph)?)?;
             let pb: serde_json::Value = serde_json::from_str(&s(&mut env, &pb)?)?;
             let db: serde_json::Value = serde_json::from_str(&s(&mut env, &db)?)?;
-            super::fingerprint::evaluate_for_tests(&g, &s(&mut env, &k)?, &pb, &db)
+            let nb: serde_json::Value = serde_json::from_str(&s(&mut env, &nb)?)?;
+            super::fingerprint::evaluate_for_tests(&g, &s(&mut env, &k)?, &pb, &db, &nb)
         })();
         env.new_string(json_or_error(r)).map(|x| x.into_raw()).unwrap_or(std::ptr::null_mut())
     }

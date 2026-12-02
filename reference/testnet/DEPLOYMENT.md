@@ -257,3 +257,13 @@ Prepared by `plan10.js` (`web/plan10.json`): one `createPoll` call on `0x50Bd199
 | 1 | Create pilot poll 4 (agenda: which of four everyday topics one of the next pilot polls is about; 4 options, open for 14 days, text in eight languages) |
 
 The relay accepts ballots for polls 1 to 4 (`POLL_IDS`). Not yet sent.
+
+## Deployment 7: π_doc's verifier with the name key (Decision #83)
+
+Prepared by `plan11.js` (`web/plan11.json`). π_doc now proves a third keyed fingerprint, the name key, so its verifying key changed (29 public signals instead of 24; `reference/enrol-service/keys/doc_s2_vkey.json`, SHA-256 `151cea3621…`, reproducible with `prove-mem`, seed 1, from the circuit compiled by circom 2.1.9). One step:
+
+| Step | What | Planned address |
+|---|---|---|
+| 1 | Deploy DocVerifier (with the name key; TEST-ONLY key of app v0.19) | `0xCaCD109AcF4346e2D0364D2473e84fB27C74Ea35` (if the deployer's nonce is 30) |
+
+The planned address assumes that the deployer has sent 30 transactions. If the plan page says otherwise, it stops before sending anything; the plan is then made again with the right number (`node plan11.js web/plan10.json <nonce>`). The earlier DocVerifier stays deployed as `DocVerifierV1` and is no longer used. After the step: the enrolment service's `DOC_VERIFIER` is set to the new address, its D1 tables are changed with `reference/enrol-service/scripts/migrate-83.sql`, and the service of this update is deployed. Members enrolled before keep their memberships; their name key is empty. Not yet sent.

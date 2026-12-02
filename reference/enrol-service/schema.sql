@@ -1,24 +1,29 @@
 -- SPDX-License-Identifier: Apache-2.0
 -- The enrolment service's store (Cloudflare D1). Deleted after the pilot (Decision #57, point 5).
--- Per member only the two keyed fingerprints, the issuing state, the path, the time and the
--- member's encrypted backup (Decision #59), which only the member's phone can open.
+-- Per member only the three keyed fingerprints (Decisions #47, #83), the issuing state, the
+-- path, the time and the member's encrypted backup (Decision #59), which only the member's
+-- phone can open.
 CREATE TABLE IF NOT EXISTS sessions (
   id TEXT PRIMARY KEY,          -- random, 128 bits
   created INTEGER NOT NULL,     -- unix seconds
   issuer INTEGER NOT NULL,      -- packed three-letter code
   challenge TEXT NOT NULL,
   pB TEXT, dB TEXT, pZ TEXT, dZ TEXT,
+  nB TEXT, nZ TEXT,             -- the name key's point and answer (Decision #83)
   state INTEGER NOT NULL DEFAULT 0,  -- 0 new, 1 evaluated, 2 used
   fp TEXT                       -- the person key, once enrolled in this session (for /backup)
 );
 CREATE TABLE IF NOT EXISTS members (
-  fp TEXT NOT NULL UNIQUE,      -- person key
+  fp TEXT UNIQUE,               -- person key (none for the interim iPhone path, Decision #82)
   fd TEXT NOT NULL UNIQUE,      -- document key
+  fn TEXT,                      -- name key (Decision #83); not unique: two people with different
+                                -- person keys may share it
   issuer INTEGER NOT NULL,
   path INTEGER NOT NULL,
   created INTEGER NOT NULL,
   backup TEXT                   -- the member's encrypted backup (Decision #59), opened only on the phone
 );
+CREATE INDEX IF NOT EXISTS members_fn ON members (fn);
 CREATE TABLE IF NOT EXISTS counters (
   name TEXT PRIMARY KEY,        -- "evaluations", "enrolments", "sessions:<day>"
   n INTEGER NOT NULL
@@ -42,3 +47,5 @@ CREATE TABLE IF NOT EXISTS roots (
 -- Upgrading a database made before Decision #59 (run once in the D1 console):
 --   ALTER TABLE sessions ADD COLUMN fp TEXT;
 --   ALTER TABLE members ADD COLUMN backup TEXT;
+-- Upgrading a database made before Decision #83 (run once in the D1 console; members enrolled
+-- before it keep fn empty): see scripts/migrate-83.sql.

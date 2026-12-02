@@ -81,16 +81,19 @@ async function phone(person = A, { issuer = "UTO", tamper = (v) => v } = {}) {
   const s = await call("POST", "/session", { issuer });
   assert.strictEqual(s.status, 200, JSON.stringify(s.body));
   const prep = FP.prepare(dg1(person), 2026, 1);
-  const ev = await call("POST", "/evaluate", { session: s.body.session, pB: S(prep.person.B), dB: S(prep.document.B) });
+  const ev = await call("POST", "/evaluate", { session: s.body.session, pB: S(prep.person.B), dB: S(prep.document.B), nB: S(prep.name.B) });
   assert.strictEqual(ev.status, 200, JSON.stringify(ev.body));
-  const pZ = ev.body.pZ.map(BigInt), dZ = ev.body.dZ.map(BigInt);
+  const pZ = ev.body.pZ.map(BigInt), dZ = ev.body.dZ.map(BigInt), nZ = ev.body.nZ.map(BigInt);
   const K = (await call("GET", "/info")).body.K.map(BigInt);
   assert.ok(FP.verifyEvaluation(K, prep.person.B, pZ, { c: BigInt(ev.body.pC), s: BigInt(ev.body.pS) }));
-  const out = FP.complete(prep, pZ, dZ);
+  assert.ok(FP.verifyEvaluation(K, prep.document.B, dZ, { c: BigInt(ev.body.dC), s: BigInt(ev.body.dS) }));
+  assert.ok(FP.verifyEvaluation(K, prep.name.B, nZ, { c: BigInt(ev.body.nC), s: BigInt(ev.body.nS) }));
+  const out = FP.complete(prep, pZ, dZ, nZ);
   const f = FP.fields(dg1(person), 2026);
   const v = { birthDay: f.birthDay, sexCode: f.sexCode, natCode: f.natCode, expMonth: 203501n, cFace: 77n, personKey: out.personKey, documentKey: out.documentKey,
-    issuer: BigInt(natCode(issuer)), dscRoot: ROOT, today: s.body.today, currentYear: s.body.currentYear, cm: 4242n, challenge: s.body.challenge, path: 1n,
-    pB0: prep.person.B[0], pB1: prep.person.B[1], pZ0: pZ[0], pZ1: pZ[1], dB0: prep.document.B[0], dB1: prep.document.B[1], dZ0: dZ[0], dZ1: dZ[1], pnSrc: 0n, pnTag: 0n };
+    issuer: BigInt(natCode(issuer)), nameKey: out.nameKey, dscRoot: ROOT, today: s.body.today, currentYear: s.body.currentYear, cm: 4242n, challenge: s.body.challenge, path: 1n,
+    pB0: prep.person.B[0], pB1: prep.person.B[1], pZ0: pZ[0], pZ1: pZ[1], dB0: prep.document.B[0], dB1: prep.document.B[1], dZ0: dZ[0], dZ1: dZ[1],
+    nB0: prep.name.B[0], nB1: prep.name.B[1], nZ0: nZ[0], nZ1: nZ[1], pnSrc: 0n, pnTag: 0n };
   const t = tamper({ ...v });
   const proof = { pi_a: ["1", "2", "1"], pi_b: [["3", "4"], ["5", "6"], ["1", "0"]], pi_c: ["7", "8", "1"] };
   return { session: s.body.session, out, enrol: () => call("POST", "/enrol", { session: s.body.session, proof, publicSignals: SIGNALS.map((n) => String(t[n])) }) };
@@ -111,15 +114,16 @@ test("a member enrols once: credential verifies, fingerprints reserved, counts s
   const c = r.body.credential, F = eddsa.F;
   assert.ok(eddsa.verifyPoseidon(F.e(BigInt(r.body.msg)), { R8: c.R8.map((x) => F.e(BigInt(x))), S: BigInt(c.S) }, c.A.map((x) => F.e(BigInt(x)))));
   assert.strictEqual(calls.filter((c) => c.url === env.RPC_URL).length, 1);   // and the fallbacks confirm it
-  assert.strictEqual(calls[0].params[0].data.slice(0, 10), "0x4d01c5a0");
-  assert.strictEqual(calls[0].params[0].data.length, 2 + 8 + 64 * (8 + 24));
+  assert.strictEqual(calls[0].params[0].data.slice(0, 10), "0x54b8a146");
+  assert.strictEqual(calls[0].params[0].data.length, 2 + 8 + 64 * (8 + 29));
   const rows = env.DB.sql.prepare("SELECT * FROM members").all();
   assert.strictEqual(rows.length, 1);
-  assert.deepStrictEqual(Object.keys(rows[0]).sort(), ["backup", "created", "fd", "fp", "issuer", "path"]);
+  assert.deepStrictEqual(Object.keys(rows[0]).sort(), ["backup", "created", "fd", "fn", "fp", "issuer", "path"]);
   assert.strictEqual(rows[0].fp, p.out.personKey.toString());
+  assert.strictEqual(rows[0].fn, p.out.nameKey.toString());
   const info = (await call("GET", "/info")).body;
   assert.strictEqual(info.enrolments, 1);
-  assert.strictEqual(info.evaluations, 2);
+  assert.strictEqual(info.evaluations, 3);
   // the session cannot be used again
   assert.strictEqual((await p.enrol()).status, 409);
 });
@@ -140,7 +144,7 @@ test("the same document again, or the same person with a new document, is refuse
 test("one evaluation per session; enrol needs an evaluation; sessions expire", async () => {
   const s = (await call("POST", "/session", { issuer: "UTO" })).body;
   const prep = FP.prepare(dg1(A), 2026, 1);
-  const body = { session: s.session, pB: S(prep.person.B), dB: S(prep.document.B) };
+  const body = { session: s.session, pB: S(prep.person.B), dB: S(prep.document.B), nB: S(prep.name.B) };
   assert.strictEqual((await call("POST", "/enrol", { session: s.session, proof: {}, publicSignals: [] })).status, 409);
   assert.strictEqual((await call("POST", "/evaluate", body)).status, 200);
   assert.strictEqual((await call("POST", "/evaluate", body)).status, 409);
@@ -153,16 +157,18 @@ test("one evaluation per session; enrol needs an evaluation; sessions expire", a
 test("bad points are refused, and the session is spent", async () => {
   const s = (await call("POST", "/session", { issuer: "UTO" })).body;
   const good = S(FP.prepare(dg1(A), 2026, 1).person.B);
-  const r = await call("POST", "/evaluate", { session: s.session, pB: ["0", (FP.P - 1n).toString()], dB: good });
+  const r = await call("POST", "/evaluate", { session: s.session, pB: ["0", (FP.P - 1n).toString()], dB: good, nB: good });
   assert.strictEqual(r.status, 400);
   assert.match(r.body.error, /subgroup|identity/);
-  assert.strictEqual((await call("POST", "/evaluate", { session: s.session, pB: good, dB: good })).status, 409);
+  assert.strictEqual((await call("POST", "/evaluate", { session: s.session, pB: good, dB: good, nB: good })).status, 409);
 });
 
 test("proofs that do not match the session, the date, the rule or the signer tree are refused before the chain", async () => {
   const cases = [
     [(v) => ({ ...v, challenge: 1n }), /not for this session/],
     [(v) => ({ ...v, pZ0: v.dZ0 }), /not for this session/],
+    [(v) => ({ ...v, nZ0: v.dZ0 }), /not for this session/],
+    [(v) => ({ ...v, nB1: v.pB1 }), /not for this session/],
     [(v) => ({ ...v, issuer: BigInt(natCode("ZZZ")) }), /not for this session/],
     [(v) => ({ ...v, today: BigInt(v.today) - 3n }), /date/],
     [(v) => ({ ...v, currentYear: 2025n }), /year/],
@@ -332,4 +338,35 @@ test("the same endpoint listed twice, or the primary listed again, does not coun
     assert.strictEqual(r.status, 502, JSON.stringify(r.body));
     assert.match(r.body.error, /did not answer/);
   } finally { env.RPC_FALLBACKS = saved; }
+});
+
+test("the name key (Decision #83): kept per member; compared only with members that have no person key", async () => {
+  // two Android members with the same name, birth date and sex but different national numbers: both enrol
+  assert.strictEqual((await (await phone()).enrol()).status, 200);
+  assert.strictEqual((await (await phone({ ...A, personal: "55555555555555", number: "W33333333" })).enrol()).status, 200);
+  // a member without a person key (as the interim iPhone path will add) with the same name key: an Android enrolment is refused
+  const p = await phone({ ...A, surname: "OTHER", personal: "66666666666666", number: "V44444444" });
+  env.DB.sql.prepare("INSERT INTO members (fp, fd, fn, issuer, path, created) VALUES (NULL, 'fd-iphone', ?, 1, 2, 0)").run(p.out.nameKey.toString());
+  const r = await p.enrol();
+  assert.strictEqual(r.status, 409, JSON.stringify(r.body));
+  assert.match(r.body.error, /same name/);
+  assert.strictEqual(r.body.sameName, true);
+  assert.strictEqual(env.DB.sql.prepare("SELECT count(*) AS n FROM members").get().n, 3);
+  // a name key alone missing: three points are required
+  const s = (await call("POST", "/session", { issuer: "UTO" })).body;
+  const prep = FP.prepare(dg1(A), 2026, 1);
+  assert.strictEqual((await call("POST", "/evaluate", { session: s.session, pB: S(prep.person.B), dB: S(prep.document.B) })).status, 400);
+});
+
+test("the D1 migration of Decision #83 keeps existing members and their backups", async () => {
+  const db = new DatabaseSync(":memory:");
+  db.exec(`CREATE TABLE sessions (id TEXT PRIMARY KEY, created INTEGER NOT NULL, issuer INTEGER NOT NULL, challenge TEXT NOT NULL,
+    pB TEXT, dB TEXT, pZ TEXT, dZ TEXT, state INTEGER NOT NULL DEFAULT 0, fp TEXT);
+    CREATE TABLE members (fp TEXT NOT NULL UNIQUE, fd TEXT NOT NULL UNIQUE, issuer INTEGER NOT NULL, path INTEGER NOT NULL, created INTEGER NOT NULL, backup TEXT);
+    INSERT INTO members VALUES ('p1', 'd1', 7, 1, 5, 'v1.AAAA');`);
+  db.exec(readFileSync(path.join(here, "..", "scripts", "migrate-83.sql"), "utf8"));
+  assert.deepStrictEqual({ ...db.prepare("SELECT * FROM members").get() }, { fp: "p1", fd: "d1", fn: null, issuer: 7, path: 1, created: 5, backup: "v1.AAAA" });
+  db.prepare("INSERT INTO members (fp, fd, fn, issuer, path, created) VALUES (NULL, 'd2', 'n2', 7, 2, 6)").run();
+  assert.throws(() => db.prepare("INSERT INTO members (fp, fd, fn, issuer, path, created) VALUES ('p1', 'd3', 'n3', 7, 1, 6)").run(), /UNIQUE/);
+  assert.strictEqual(db.prepare("PRAGMA table_info(sessions)").all().filter((c) => c.name === "nB" || c.name === "nZ").length, 2);
 });

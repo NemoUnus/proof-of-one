@@ -521,7 +521,7 @@ class EnrolActivity : Activity() {
                 stage = "fingerprints"; step(t("sKeys"))
                 val prep = JSONObject(NativeProver.fpPrepare(h, hexOf(chip.dg1), today.year, pathNo, if (pnTag != null) hexOf(chip.dg13!!) else "", pnTag ?: 0))
                 if (prep.has("error")) error("fingerprint, round 1: " + prep.getString("error"))
-                val ans = svc.evaluate(ses.getString("session"), prep.getJSONArray("pB"), prep.getJSONArray("dB"))
+                val ans = svc.evaluate(ses.getString("session"), prep.getJSONArray("pB"), prep.getJSONArray("dB"), prep.getJSONArray("nB"))
                 val keys = NativeProver.fpComplete(h, prep.toString(), info.getJSONArray("K").toString(), ans.toString())
                 if (JSONObject(keys).has("error")) error("fingerprint, round 2: " + JSONObject(keys).getString("error"))
                 val mem = JSONObject(NativeProver.fpMember(prep.toString(), ans.toString()))

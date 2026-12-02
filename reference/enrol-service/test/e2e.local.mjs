@@ -76,11 +76,11 @@ const member = JSON.parse(execFileSync(path.join(R, "native-prover/target/releas
 const rule = { dg13: doc.dg13, pnTag: BigInt(ses.rule.pnTag) };
 const prep = FP.prepare(doc.dg1, Number(ses.currentYear), 1, rule);
 const S = (o) => JSON.parse(JSON.stringify(o, (_, v) => (typeof v === "bigint" ? v.toString() : v)));
-const ans = await call("POST", "/evaluate", { session: ses.session, pB: S(prep.person.B), dB: S(prep.document.B) });
+const ans = await call("POST", "/evaluate", { session: ses.session, pB: S(prep.person.B), dB: S(prep.document.B), nB: S(prep.name.B) });
 const K = info.K.map(BigInt);
 assert.ok(FP.verifyEvaluation(K, prep.person.B, ans.pZ.map(BigInt), { c: BigInt(ans.pC), s: BigInt(ans.pS) }));
 assert.ok(FP.verifyEvaluation(K, prep.document.B, ans.dZ.map(BigInt), { c: BigInt(ans.dC), s: BigInt(ans.dS) }));
-const keys = FP.complete(prep, ans.pZ.map(BigInt), ans.dZ.map(BigInt));
+const keys = FP.complete(prep, ans.pZ.map(BigInt), ans.dZ.map(BigInt), ans.nZ.map(BigInt));
 // 5. π_doc with the real path
 const tree = { root: BigInt(p.root), path: () => ({ siblings: p.siblings.map(BigInt), pathIndex: p.pathIndex.map(Number) }) };
 const input = D.buildInput(doc, { tree, leafIndex: p.index, today: BigInt(ses.today), currentYear: BigInt(ses.currentYear), cm: BigInt(member.cm),

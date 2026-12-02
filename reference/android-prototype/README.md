@@ -33,7 +33,7 @@ After a passport is read, **Enrol with the pilot service** runs the whole enrolm
 5. π_doc is made on the phone with the real tree path, the challenge and the date (no test tree);
 6. `/enrol` checks π_doc (through the verifier contract), the session, the rule and the uniqueness of both fingerprints, and signs the credential.
 
-The secrets and the credential stay in the app's private storage (`member.json`, no backup); uninstalling the app deletes them. Sent to the service: the signer's certificate (public), the issuing state, two blinded points, π_doc and its public values (birth date, sex, nationality, expiry month, face commitment, the two keyed fingerprints). Never sent: the photo, the MRZ, the document number, the personal number, the name. A passport can be enrolled once; the face check does not yet gate this screen (its threshold is still being measured).
+The secrets and the credential stay in the app's private storage (`member.json`, no backup); uninstalling the app deletes them. Sent to the service: the signer's certificate (public), the issuing state, three blinded points (two before v0.19), π_doc and its public values (birth date, sex, nationality, expiry month, face commitment, the keyed fingerprints). Never sent: the photo, the MRZ, the document number, the personal number, the name. A passport can be enrolled once; the face check does not yet gate this screen (its threshold is still being measured).
 
 ### v0.9: languages, member number, backup and restore (Decision #55, #59)
 
@@ -47,6 +47,12 @@ The secrets and the credential stay in the app's private storage (`member.json`,
 - **Face check.** The enrolment screen now starts with a selfie, compared with the chip photo **on the phone** (the same pipeline as the face check test below). Enrolment, and restore, can start only once the similarity reaches the pilot's threshold, **0.40** (`FaceMatcher.THRESHOLD`, provisional). A selfie with no face, or below the threshold, can be taken again. The selfie file is deleted as soon as it is read; nothing about the face is sent. The shared result reports only that the check passed, the similarity (two decimals), the threshold and the number of selfies, so that the threshold can be revised from the pilot's own numbers.
 - **What it is not.** A check made on the phone can be bypassed by a modified app, and it does not detect a printed photo or a screen held to the camera. In the pilot it stops honest mistakes (someone else's passport picked up at home) and gives the measurements; the design's defences (the attested enclave's face comparison, Decision #33) are not in the pilot.
 - **Translated.** The face check's texts are in the six languages. The technical test tools (face check test, enrolment proof test, ballot proof benchmark) stay in English and are folded under **▸ Test tools (English)** on the first screen, so that volunteers do not meet them.
+
+### v0.19: the name key (Decision #83)
+
+Enrolment computes a third keyed fingerprint, the **name key** (nationality, the name as written in the machine-readable zone, birth date, sex), beside the person key and the document key, for every passport whatever its issuer's rule. The phone sends a third blinded point to `/evaluate`, checks the service's third DLEQ proof, and π_doc proves the name key like the other two (29 public signals; 920,845 constraints in suite 2). The enrolment service keeps it so that a person who enrolled through the interim iPhone path (Decision #82), which has no person key for number-path issuers, cannot enrol again on Android with another passport. Nothing else changes on the phone, and the member number and backup still come from the person key.
+
+Needs the matching enrolment service (the same update), a new `DocVerifier` on the test network and the new TEST-ONLY proving key from this version's workflow run. **Not for volunteers before consent v0.8**, which says that the service keeps three fingerprints, not two. Enrolments made with earlier versions stay valid; their name key is empty.
 
 ### v0.18.1: fixes from the independent review of v0.17.2 and v0.18
 

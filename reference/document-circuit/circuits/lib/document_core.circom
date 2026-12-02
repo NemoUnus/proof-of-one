@@ -19,10 +19,10 @@
 //   7. outputs: birthDay (days since 1900-01-01), sexCode (M 1, F 2, other 0),
 //      natCode (nationality, the three ICAO letters packed as one number) and
 //      expMonth (year·12 + month), as used by π_reg and π_vote;
-//   8. the keyed fingerprints of Decision #47 and #58 (circuits/lib/fingerprint.circom):
-//      personKey and documentKey, computed from the signed MRZ through the service's
-//      blinded OPRF answers (public inputs pB, pZ, dB, dZ), and `issuer`, the issuing
-//      state, against which the service checks `path`.
+//   8. the keyed fingerprints of Decisions #47, #58 and #83 (circuits/lib/fingerprint.circom):
+//      personKey, documentKey and nameKey, computed from the signed MRZ through the
+//      service's blinded OPRF answers (public inputs pB, pZ, dB, dZ, nB, nZ), and `issuer`,
+//      the issuing state, against which the service checks `path`.
 //
 // Values are read from fixed positions inside data that is hashed and signed, and
 // every read checks the DER bytes in front of it, so a value cannot be taken from
@@ -212,14 +212,17 @@ template DocumentProof(maxE, maxSA, depth, LDS_HB, SIG_HB, K, EBITS, ALG) {
     signal input rFace;          // blinding of the face-image commitment
     signal input rsaQ[rsaMuls(EBITS)][K]; // hints for the RSA check (see rsa_pkcs1.circom):
     signal input rsaR[rsaMuls(EBITS)][K]; // quotient and remainder of each multiplication
-    // Keyed fingerprints (step 8). Public: path, pB, pZ, dB, dZ.
+    // Keyed fingerprints (step 8). Public: path, pB, pZ, dB, dZ, nB, nZ.
     signal input path;           // person-key path the service's rules give: 1 personal number, 2 name
     signal input pB[2];          // blinded person point, as sent to the service
     signal input pZ[2];          // the service's answer
     signal input dB[2];          // the same for the document key
     signal input dZ[2];
+    signal input nB[2];          // the same for the name key (Decision #83)
+    signal input nZ[2];
     signal input pV[2]; signal input pE[2]; signal input pR; signal input pVw[2]; // hints and secrets of the phone
     signal input dV[2]; signal input dE[2]; signal input dR; signal input dVw[2];
+    signal input nV[2]; signal input nE[2]; signal input nR; signal input nVw[2];
     // The personal number in DG13 (Decision #43), where the issuer's rule puts it there.
     // Public: pnSrc (0: MRZ or unused, 1: DG13) and pnTag (the DG13 field's tag).
     signal input pnSrc;
@@ -237,6 +240,7 @@ template DocumentProof(maxE, maxSA, depth, LDS_HB, SIG_HB, K, EBITS, ALG) {
     signal output personKey;
     signal output documentKey;
     signal output issuer;
+    signal output nameKey;       // Decision #83: last, so that the earlier signals keep their places
 
     // Bind the commitment and the challenge into the proof.
     signal cmSq;
@@ -426,7 +430,7 @@ template DocumentProof(maxE, maxSA, depth, LDS_HB, SIG_HB, K, EBITS, ALG) {
     pnField.tag <== pnTag;
     pnField.on <== pnSrc;
 
-    // ---- 8. keyed fingerprints (person key and document key)
+    // ---- 8. keyed fingerprints (person key, document key and name key)
     component keys = DocumentKeys();
     keys.dg1 <== dg1;
     keys.natCode <== natCode;
@@ -438,8 +442,10 @@ template DocumentProof(maxE, maxSA, depth, LDS_HB, SIG_HB, K, EBITS, ALG) {
     keys.pnLen <== pnField.len;
     keys.pV <== pV; keys.pE <== pE; keys.pR <== pR; keys.pVw <== pVw; keys.pB <== pB; keys.pZ <== pZ;
     keys.dV <== dV; keys.dE <== dE; keys.dR <== dR; keys.dVw <== dVw; keys.dB <== dB; keys.dZ <== dZ;
+    keys.nV <== nV; keys.nE <== nE; keys.nR <== nR; keys.nVw <== nVw; keys.nB <== nB; keys.nZ <== nZ;
     personKey <== keys.personKey;
     documentKey <== keys.documentKey;
     issuer <== keys.issuer;
+    nameKey <== keys.nameKey;
 }
 

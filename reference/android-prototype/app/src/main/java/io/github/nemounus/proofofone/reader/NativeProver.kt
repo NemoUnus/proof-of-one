@@ -23,7 +23,8 @@ object NativeProver {
     external fun proveDocInputs(pkPath: String, matricesPath: String, graphPath: String, treeGraphPath: String, inputs: String): String
 
     // Keyed fingerprints (docs/specs/document-fingerprint-oprf-v0.1.md), with the Poseidon
-    // helper graph fp_helper.graph. Round 1: {"pB","dB","secret"}; keep "secret" in memory.
+    // helper graph fp_helper.graph. Round 1: {"pB","dB","nB","secret"} (person, document and
+    // name key, Decision #83); keep "secret" in memory.
     // With a DG13 rule: DG13 as hex and the field's tag; otherwise "" and 0.
     external fun fpPrepare(helperGraphPath: String, dg1Hex: String, currentYear: Int, path: Int, dg13Hex: String, pnTag: Int): String
     // Round 2: checks the service's DLEQ proofs; returns π_doc's fingerprint inputs.
@@ -43,5 +44,5 @@ object NativeProver {
     // or "nullifier" {member {s}, pollId}.
     external fun ballotOp(op: String, data: String): String
     // TEST ONLY: the answer of a synthetic service holding key k, until the real service exists.
-    external fun fpTestService(helperGraphPath: String, k: String, pB: String, dB: String): String
+    external fun fpTestService(helperGraphPath: String, k: String, pB: String, dB: String, nB: String): String
 }

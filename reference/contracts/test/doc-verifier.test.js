@@ -23,7 +23,7 @@ test("DocVerifier accepts the synthetic π_doc and refuses changed signals or pr
   const to = await c.getAddress();
   const ask = async (proof, signals) => BigInt(await provider.call({ to, data: verifyCalldata(proof, signals) }));
   assert.equal(await ask(ex.proof, ex.publicSignals), 1n);
-  for (const i of [5, 6, 12, 14, 23]) {
+  for (const i of [5, 6, 8, 13, 15, 23, 26, 28]) { // person key, document key, name key, challenge, pB0, nB0, nZ1, pnTag
     const s = [...ex.publicSignals];
     s[i] = (BigInt(s[i]) + 1n).toString();
     assert.equal(await ask(ex.proof, s), 0n, `signal ${i}`);

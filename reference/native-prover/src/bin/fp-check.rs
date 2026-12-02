@@ -20,8 +20,8 @@ fn main() {
         let dg13: Option<Vec<u8>> = v.get("dg13").and_then(|x| x.as_str()).map(|h| (0..h.len() / 2).map(|i| u8::from_str_radix(&h[2 * i..2 * i + 2], 16).unwrap()).collect());
         let tag = v.get("pnTag").and_then(|x| x.as_str()).map(|t| t.parse::<u32>().unwrap());
         let rule = match (&dg13, tag) { (Some(d), Some(t)) => Some((d.as_slice(), t)), _ => None };
-        let prep = fp::prepare(&g, &dg1, 2026, path, rule, Some((v["pR"].as_str().unwrap(), v["dR"].as_str().unwrap()))).expect("prepare");
-        let ans = fp::evaluate_for_tests(&g, v["k"].as_str().unwrap(), &prep["pB"], &prep["dB"]).expect("evaluate");
+        let prep = fp::prepare(&g, &dg1, 2026, path, rule, Some((v["pR"].as_str().unwrap(), v["dR"].as_str().unwrap(), v["nR"].as_str().unwrap()))).expect("prepare");
+        let ans = fp::evaluate_for_tests(&g, v["k"].as_str().unwrap(), &prep["pB"], &prep["dB"], &prep["nB"]).expect("evaluate");
         let inp = fp::complete(&g, &prep, &ans["K"], &ans).expect("complete");
         let mem = fp::member_seeds(&prep, &ans).expect("member seeds");
         let ok = inp == v["input"] && mem == v["member"];
@@ -30,8 +30,10 @@ fn main() {
         // refusals
         let mut wrong = ans.clone();
         wrong["pS"] = serde_json::Value::String("1".into());
-        let r1 = fp::complete(&g, &prep, &ans["K"], &wrong).is_err();
-        let other = fp::evaluate_for_tests(&g, "12345", &prep["pB"], &prep["dB"]).unwrap();
+        let mut wrong_n = ans.clone();
+        wrong_n["nS"] = serde_json::Value::String("1".into());
+        let r1 = fp::complete(&g, &prep, &ans["K"], &wrong).is_err() && fp::complete(&g, &prep, &ans["K"], &wrong_n).is_err();
+        let other = fp::evaluate_for_tests(&g, "12345", &prep["pB"], &prep["dB"], &prep["nB"]).unwrap();
         let r2 = fp::complete(&g, &prep, &ans["K"], &other).is_err();
         if !(r1 && r2) { bad += 1; }
         println!("{name}: {}; wrong proof refused: {r1}; answer from another key refused: {r2}", if ok { "identical to the reference" } else { "DIFFERENT" });

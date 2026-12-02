@@ -31,7 +31,7 @@ async function init() {
 function keysFor(dg1, currentYear, path = 1, answer = (B) => FP.evaluate(TEST_SERVICE_KEY, B).Z, rule = null) {
   if (!FP) throw new Error("call init() first");
   const prep = FP.prepare(dg1, currentYear, path, rule);
-  return FP.complete(prep, answer(prep.person.B), answer(prep.document.B));
+  return FP.complete(prep, answer(prep.person.B), answer(prep.document.B), answer(prep.name.B));
 }
 
 // SHA-256 padding (SHA-1 pads the same way), then zeros up to `max` bytes.
@@ -129,7 +129,7 @@ async function witness(input, suite = 1) {
   const wtns = { type: "mem" };
   await snarkjs.wtns.calculate(input, wasmOf(suite), wtns);
   const w = await snarkjs.wtns.exportJson(wtns);
-  return { outputs: { birthDay: w[1], sexCode: w[2], natCode: w[3], expMonth: w[4], cFace: w[5], personKey: w[6], documentKey: w[7], issuer: w[8] }, raw: w };
+  return { outputs: { birthDay: w[1], sexCode: w[2], natCode: w[3], expMonth: w[4], cFace: w[5], personKey: w[6], documentKey: w[7], issuer: w[8], nameKey: w[9] }, raw: w };
 }
 async function prove(input, zkey, suite = 1) { return snarkjs.groth16.fullProve(input, wasmOf(suite), zkey); }
 async function verify(vkey, publicSignals, proof) { return snarkjs.groth16.verify(vkey, publicSignals, proof); }

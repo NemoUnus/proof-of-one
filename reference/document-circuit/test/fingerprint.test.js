@@ -17,7 +17,7 @@ async function run(input) {
   const w = { type: "mem" };
   await snarkjs.wtns.calculate(S(input), WASM, w);
   const j = await snarkjs.wtns.exportJson(w);
-  return { personKey: String(j[1]), documentKey: String(j[2]), issuer: String(j[3]) };
+  return { personKey: String(j[1]), documentKey: String(j[2]), issuer: String(j[3]), nameKey: String(j[4]) };
 }
 const fails = async (input) => assert.rejects(run(input));
 const dg1 = (person) => Buffer.from(I.dg1Of ? I.dg1Of(I.mrzTD3(person)) : Buffer.alloc(0));
@@ -27,11 +27,13 @@ const k = 987654321987654321n;
 // The phone's two rounds with a service holding k.
 function enrol(d, pathNo = 1, key = k) {
   const prep = FP.prepare(d, 2026, pathNo);
-  const ep = FP.evaluate(key, prep.person.B), ed = FP.evaluate(key, prep.document.B);
+  const ep = FP.evaluate(key, prep.person.B), ed = FP.evaluate(key, prep.document.B), en = FP.evaluate(key, prep.name.B);
   assert.ok(FP.verifyEvaluation(FP.keyOf(key), prep.person.B, ep.Z, ep.proof));
   assert.ok(FP.verifyEvaluation(FP.keyOf(key), prep.document.B, ed.Z, ed.proof));
-  return FP.complete(prep, ep.Z, ed.Z);
+  assert.ok(FP.verifyEvaluation(FP.keyOf(key), prep.name.B, en.Z, en.proof));
+  return FP.complete(prep, ep.Z, ed.Z, en.Z);
 }
+const ans3 = (prep, key = k) => [FP.evaluate(key, prep.person.B).Z, FP.evaluate(key, prep.document.B).Z, FP.evaluate(key, prep.name.B).Z];
 const A = { surname: "TESTER", given: "ALEX", number: "X12345678", personal: "1234567890<<<<", birth: "850704", sex: "M", expiry: "300101", issuer: "UTO", nationality: "UTO" };
 
 test.before(async () => { FP = await FPm.init(); });
@@ -45,6 +47,7 @@ test("the circuit computes the reference fingerprints; blinding and the service'
   assert.strictEqual(o.personKey, a1.personKey.toString());
   assert.strictEqual(o.documentKey, a1.documentKey.toString());
   assert.strictEqual(o.issuer, a1.issuer.toString());
+  assert.strictEqual(o.nameKey, a1.nameKey.toString());
 });
 
 // The circuit input around DocumentKeys, as π_doc gives it (DG1 bytes and the fields it reads itself).
@@ -84,7 +87,7 @@ test("the circuit rejects wrong hints, a third path, an even or too large r, and
   // even r, and r + ℓ (same point, out of range)
   const prep = FP.prepare(d, 2026, 1);
   prep.person.r = prep.person.r + 1n; prep.person.B = FP.blind(prep.person.x, prep.person.r);
-  const ev = FP.complete(prep, FP.evaluate(k, prep.person.B).Z, FP.evaluate(k, prep.document.B).Z);
+  const ev = FP.complete(prep, ...ans3(prep));
   await fails(full(d, ev));
   await fails({ ...base, pR: a.input.pR + FP.L });
   // fields that are not the document's: another birth day than DG1's
@@ -104,7 +107,7 @@ test("path 1 from DG13: the number in the national data group, stable across ren
   const dg13 = I.nationalDg13({ personal: "0012345678" });
   const rule = { dg13, pnTag: 0x5f07n };
   const d = dg1(A), renewed = dg1({ ...A, number: "Y87654321" });
-  const run13 = (dd, ru) => { const prep = FP.prepare(dd, 2026, 1, ru); return FP.complete(prep, FP.evaluate(k, prep.person.B).Z, FP.evaluate(k, prep.document.B).Z); };
+  const run13 = (dd, ru) => { const prep = FP.prepare(dd, 2026, 1, ru); return FP.complete(prep, ...ans3(prep)); };
   const a = run13(d, rule), b = run13(renewed, rule);
   assert.strictEqual(a.personKey, b.personKey);
   assert.notStrictEqual(a.personKey, enrol(d).personKey); // MRZ number path: another domain
@@ -116,4 +119,28 @@ test("path 1 from DG13: the number in the national data group, stable across ren
   await fails(full(d, a, { value: fv.value, len: 21n }));        // another length
   await fails(full(d, a, { value: fv.value + 1n, len: fv.len }));  // another value
   await fails({ ...full(d, a, fv), pnSrc: 0n });                   // claimed as the MRZ path
+});
+
+test("the name key (Decision #83): the same on both paths, kept across renewals, and the name-path person key", { skip: !built && "run npm run build:keys first" }, async () => {
+  const d = dg1(A);
+  const rule = { dg13: I.nationalDg13({ personal: "0012345678" }), pnTag: 0x5f07n };
+  const p13 = FP.prepare(d, 2026, 1, rule), a = FP.complete(p13, ...ans3(p13));
+  const b = enrol(dg1({ ...A, number: "Y87654321", expiry: "360101" }));  // renewed, MRZ number path
+  const n = enrol(d, 2);                                                   // name path
+  assert.strictEqual(a.nameKey, b.nameKey);                                // whatever the path and the document
+  assert.strictEqual(a.nameKey, n.nameKey);
+  assert.strictEqual(n.personKey, n.nameKey);                              // on the name path, the person key is the name key
+  assert.notStrictEqual(a.nameKey, enrol(dg1({ ...A, given: "ALEXA" })).nameKey);
+  assert.notStrictEqual(a.nameKey, enrol(dg1({ ...A, birth: "850705" })).nameKey);
+  assert.notStrictEqual(a.nameKey, enrol(dg1({ ...A, sex: "F" })).nameKey);
+  assert.notStrictEqual(a.nameKey, enrol(dg1({ ...A, nationality: "UTA" })).nameKey);
+  // The service can compute the same key from the fields alone (the interim iPhone path, Decision #82):
+  const f = FP.fields(d, 2026), x = FP.hashToCurve(FP.PATH_NAME, FP.nameValues(f)).x;
+  assert.strictEqual(FP.finish(x, 1n, FP.mul(x, k)).F, a.nameKey);
+  const o = await run(full(d, a, FP.dg13Field(rule.dg13, rule.pnTag)));
+  assert.strictEqual(o.nameKey, a.nameKey.toString());
+  // the name key's inputs cannot be swapped for another key's
+  const base = full(d, a, FP.dg13Field(rule.dg13, rule.pnTag));
+  await fails({ ...base, nB: base.dB, nZ: base.dZ, nV: base.dV, nE: base.dE, nR: base.dR, nVw: base.dVw });
+  await fails({ ...base, nZ: FP.evaluate(k + 7n, base.nB).Z });
 });

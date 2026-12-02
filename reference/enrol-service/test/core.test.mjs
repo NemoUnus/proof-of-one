@@ -58,15 +58,16 @@ test("evaluate: the phone accepts both answers, and the fingerprints are k's", (
   assert.ok(FP.verifyEvaluation(K, prep.person.B, Zp, { c: BigInt(ans.pC), s: BigInt(ans.pS) }));
   assert.ok(FP.verifyEvaluation(K, prep.document.B, Zd, { c: BigInt(ans.dC), s: BigInt(ans.dS) }));
   assert.ok(!FP.verifyEvaluation(K, prep.person.B, Zp, { c: BigInt(ans.dC), s: BigInt(ans.dS) }));
-  const out = FP.complete(prep, Zp, Zd);
-  const ref = FP.complete(prep, FP.evaluate(k(), prep.person.B).Z, FP.evaluate(k(), prep.document.B).Z);
+  const Zn = FP.evaluate(k(), prep.name.B).Z; // the name key is answered by a second call (service.js)
+  const out = FP.complete(prep, Zp, Zd, Zn);
+  const ref = FP.complete(prep, FP.evaluate(k(), prep.person.B).Z, FP.evaluate(k(), prep.document.B).Z, Zn);
   assert.strictEqual(out.personKey, ref.personKey);
   assert.strictEqual(out.documentKey, ref.documentKey);
   // a second session with other blinding and other nonces gives the same fingerprints
   const prep2 = FP.prepare(dg1(A), 2026, 1);
   const ans2 = core.call("evaluate", { secrets, pB: S(prep2.person.B), dB: S(prep2.document.B), rand: randomHex(128) });
   assert.notStrictEqual(ans2.pC, ans.pC);
-  assert.strictEqual(FP.complete(prep2, ans2.pZ.map(BigInt), ans2.dZ.map(BigInt)).personKey, out.personKey);
+  assert.strictEqual(FP.complete(prep2, ans2.pZ.map(BigInt), ans2.dZ.map(BigInt), FP.evaluate(k(), prep2.name.B).Z).personKey, out.personKey);
   // the core's own check agrees
   assert.strictEqual(core.call("verifyAnswer", { K: S(K), B: S(prep.person.B), Z: ans.pZ, c: ans.pC, s: ans.pS }), true);
   assert.strictEqual(core.call("verifyAnswer", { K: S(K), B: S(prep.person.B), Z: ans.pZ, c: ans.pC, s: ans.dS }), false);

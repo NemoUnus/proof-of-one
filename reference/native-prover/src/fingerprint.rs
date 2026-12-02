@@ -72,7 +72,7 @@ fn map(t: Fr) -> Result<(Pt, Fr, u8), Error> {
 }
 
 /// The fields of a TD3 passport's DG1 (spec §3), as the values of each key.
-struct Fields { person: [Fr; 5], document: [Fr; 5] }
+struct Fields { person: [Fr; 5], document: [Fr; 5], name: [Fr; 5] }
 fn be(b: &[u8]) -> Fr { Fr::from_be_bytes_mod_order(b) }
 /// The value of the DG13 field with tag `tag`, left-aligned in 31 bytes, and its length
 /// (spec §3; the circuit's Dg13Field): found by walking the fields from the first.
@@ -116,6 +116,8 @@ fn fields(dg1: &[u8], current_year: u32, path: u8, dg13: Option<(&[u8], u32)>) -
     let sex = match l2[20] { b'M' => 1u64, b'F' => 2, _ => 0 };
     let (nat, iss) = (code3(&l2[10..13]), code3(&l1[2..5]));
     let bd = Fr::from(birth_day as u64);
+    // Decision #83: the name key, for every document whatever the path (the name path's values)
+    let name = [nat, be(&l1[5..36]), be(&l1[36..44]), bd, Fr::from(sex)];
     let person = match (path, dg13) {
         (1, Some((d, tag))) => { let (v, l) = dg13_field(d, tag)?; [nat, v, Fr::from(l), bd, Fr::from(sex)] }
         (1, None) => [nat, be(&l2[28..42]), Fr::zero(), bd, Fr::from(sex)],
@@ -123,7 +125,7 @@ fn fields(dg1: &[u8], current_year: u32, path: u8, dg13: Option<(&[u8], u32)>) -
         (2, Some(_)) => return Err("a DG13 rule applies to path 1 only".into()),
         _ => return Err("unknown path".into()),
     };
-    Ok(Fields { person, document: [iss, be(&l2[0..9]), Fr::zero(), Fr::zero(), Fr::zero()] })
+    Ok(Fields { person, document: [iss, be(&l2[0..9]), Fr::zero(), Fr::zero(), Fr::zero()], name })
 }
 /// Days since 1900-01-01; a day past the month's end rolls over, as in the circuit.
 fn day_number(y: i64, m: i64, d: i64) -> i64 {
@@ -168,36 +170,40 @@ fn pt_of(v: &serde_json::Value) -> Result<Pt, Error> {
     Ok((fr(v[0].as_str().ok_or("point expected")?)?, fr(v[1].as_str().ok_or("point expected")?)?))
 }
 
-/// Round 1. Returns {"pB", "dB"} for the service, and "secret": what round 2 needs
-/// (keep it in memory only). `r` may be given for tests: {"pR": "...", "dR": "..."}.
+/// Round 1. Returns {"pB", "dB", "nB"} for the service (person, document and name key,
+/// Decision #83), and "secret": what round 2 needs (keep it in memory only). `r` may be
+/// given for tests: (pR, dR, nR).
 /// `dg13`: when the issuer's rule puts the personal number in DG13, its bytes and the tag.
-pub fn prepare(helper_graph: &[u8], dg1: &[u8], current_year: u32, path: u8, dg13: Option<(&[u8], u32)>, fixed_r: Option<(&str, &str)>) -> Result<serde_json::Value, Error> {
+pub fn prepare(helper_graph: &[u8], dg1: &[u8], current_year: u32, path: u8, dg13: Option<(&[u8], u32)>, fixed_r: Option<(&str, &str, &str)>) -> Result<serde_json::Value, Error> {
     let f = fields(dg1, current_year, path, dg13)?;
     let w = helper(helper_graph, (Fr::from(path as u64), &f.person), (Fr::from(3u64), &f.document), [[Fr::zero(); 10]; 2])?;
+    // the name key's t-values, from a second run of the same helper (tag 2, the name path)
+    let wn = helper(helper_graph, (Fr::from(2u64), &f.name), (Fr::from(3u64), &f.document), [[Fr::zero(); 10]; 2])?;
     let (xp, hp) = hash_to_curve(w[0], w[1])?;
     let (xd, hd) = hash_to_curve(w[2], w[3])?;
-    let (rp, rd) = match fixed_r { Some((a, b)) => (sc(a)?, sc(b)?), None => (random_odd(), random_odd()) };
-    if !rp.into_bigint().is_odd() || !rd.into_bigint().is_odd() { return Err("r must be odd".into()); }
+    let (xn, hn) = hash_to_curve(wn[0], wn[1])?;
+    let (rp, rd, rn) = match fixed_r { Some((a, b, c)) => (sc(a)?, sc(b)?, sc(c)?), None => (random_odd(), random_odd(), random_odd()) };
+    if !rp.into_bigint().is_odd() || !rd.into_bigint().is_odd() || !rn.into_bigint().is_odd() { return Err("r must be odd".into()); }
     let hints = |h: &[(Fr, u8); 2]| serde_json::json!({ "v": [dec(&h[0].0), dec(&h[1].0)], "e": [h[0].1.to_string(), h[1].1.to_string()] });
     Ok(serde_json::json!({
-        "pB": pt_json(&mul(&xp, &rp)), "dB": pt_json(&mul(&xd, &rd)),
-        "secret": { "path": path.to_string(), "pnSrc": if dg13.is_some() { "1" } else { "0" }, "pX": pt_json(&xp), "dX": pt_json(&xd), "pR": dec(&rp), "dR": dec(&rd),
-                    "pH": hints(&hp), "dH": hints(&hd) },
+        "pB": pt_json(&mul(&xp, &rp)), "dB": pt_json(&mul(&xd, &rd)), "nB": pt_json(&mul(&xn, &rn)),
+        "secret": { "path": path.to_string(), "pnSrc": if dg13.is_some() { "1" } else { "0" }, "pX": pt_json(&xp), "dX": pt_json(&xd), "nX": pt_json(&xn),
+                    "pR": dec(&rp), "dR": dec(&rd), "nR": dec(&rn), "pH": hints(&hp), "dH": hints(&hd), "nH": hints(&hn) },
     }))
 }
 
 /// Round 2. `prep`: the output of `prepare`; `answer`: the service's
-/// {"pZ", "pC", "pS", "dZ", "dC", "dS"}; `k_pub`: its published key K.
-/// Checks both DLEQ proofs and returns π_doc's fingerprint inputs.
+/// {"pZ", "pC", "pS", "dZ", "dC", "dS", "nZ", "nC", "nS"}; `k_pub`: its published key K.
+/// Checks the three DLEQ proofs and returns π_doc's fingerprint inputs.
 pub fn complete(helper_graph: &[u8], prep: &serde_json::Value, k_pub: &serde_json::Value, answer: &serde_json::Value) -> Result<serde_json::Value, Error> {
     let s = &prep["secret"];
     let k = pt_of(k_pub)?;
     if !valid(&k) { return Err("invalid service key".into()); }
     let g = g8();
     let mut out = serde_json::json!({ "path": s["path"].clone(), "pnSrc": s["pnSrc"].clone() });
-    let mut qs = [[Fr::zero(); 10]; 2];
+    let mut qs = [[Fr::zero(); 10]; 3];
     let mut parts = Vec::new();
-    for (i, (pre, x)) in [("p", "pX"), ("d", "dX")].iter().enumerate() {
+    for (i, (pre, x)) in [("p", "pX"), ("d", "dX"), ("n", "nX")].iter().enumerate() {
         let b = pt_of(&prep[format!("{pre}B")])?;
         let z = pt_of(&answer[format!("{pre}Z")])?;
         if !valid(&z) { return Err("invalid answer from the service".into()); }
@@ -211,11 +217,14 @@ pub fn complete(helper_graph: &[u8], prep: &serde_json::Value, k_pub: &serde_jso
         let v = mul(&w, &Sc::from(8u64).inverse().unwrap());
         parts.push((pre.to_string(), c, b, z, r, v, pt_of(&s[*x])?));
     }
-    // challenges, from the same Poseidon helper (its first outputs are not used here)
+    // challenges, from the same Poseidon helper (its first outputs are not used here); it
+    // takes two at a time, so the name key's comes from a second run
     let zero5 = [Fr::zero(); 5];
-    let w = helper(helper_graph, (Fr::zero(), &zero5), (Fr::zero(), &zero5), qs)?;
+    let w = helper(helper_graph, (Fr::zero(), &zero5), (Fr::zero(), &zero5), [qs[0], qs[1]])?;
+    let w2 = helper(helper_graph, (Fr::zero(), &zero5), (Fr::zero(), &zero5), [qs[2], [Fr::zero(); 10]])?;
+    let challenges = [w[4], w[5], w2[4]];
     for (i, (pre, c, b, z, r, v, x)) in parts.iter().enumerate() {
-        let c_expected = Sc::from_le_bytes_mod_order(&w[4 + i].into_bigint().to_bytes_le());
+        let c_expected = Sc::from_le_bytes_mod_order(&challenges[i].into_bigint().to_bytes_le());
         if *c != c_expected { return Err("the service's DLEQ proof does not verify".into()); }
         // B must be r·x: a check of our own state
         if mul(x, r) != *b { return Err("inconsistent session".into()); }
@@ -246,20 +255,22 @@ pub fn member_seeds(prep: &serde_json::Value, answer: &serde_json::Value) -> Res
     Ok(serde_json::json!({ "numberSeed": dec(&number), "backupSeed": dec(&backup), "memberNumber": crate::member::member_number(&number) }))
 }
 
-/// TEST ONLY: the service's answer for a blinded point, with a fixed nonce.
-pub fn evaluate_for_tests(helper_graph: &[u8], k: &str, pb: &serde_json::Value, db: &serde_json::Value) -> Result<serde_json::Value, Error> {
+/// TEST ONLY: the service's answer for the three blinded points, with a fixed nonce.
+pub fn evaluate_for_tests(helper_graph: &[u8], k: &str, pb: &serde_json::Value, db: &serde_json::Value, nb: &serde_json::Value) -> Result<serde_json::Value, Error> {
     let k = sc(k)?;
     let g = g8();
     let kp = mul(&g, &k);
-    let (b0, b1) = (pt_of(pb)?, pt_of(db)?);
+    let (b0, b1, b2) = (pt_of(pb)?, pt_of(db)?, pt_of(nb)?);
     let t = Sc::from(123456789u64);
     let mk = |b: &Pt| -> [Fr; 10] { let z = mul(b, &k); let t1 = mul(&g, &t); let t2 = mul(b, &t); [kp.0, kp.1, b.0, b.1, z.0, z.1, t1.0, t1.1, t2.0, t2.1] };
     let zero5 = [Fr::zero(); 5];
     let w = helper(helper_graph, (Fr::zero(), &zero5), (Fr::zero(), &zero5), [mk(&b0), mk(&b1)])?;
-    let cs: Vec<Sc> = (0..2).map(|i| Sc::from_le_bytes_mod_order(&w[4 + i].into_bigint().to_bytes_le())).collect();
+    let w2 = helper(helper_graph, (Fr::zero(), &zero5), (Fr::zero(), &zero5), [mk(&b2), [Fr::zero(); 10]])?;
+    let cs: Vec<Sc> = [w[4], w[5], w2[4]].iter().map(|x| Sc::from_le_bytes_mod_order(&x.into_bigint().to_bytes_le())).collect();
     Ok(serde_json::json!({
         "K": pt_json(&kp),
         "pZ": pt_json(&mul(&b0, &k)), "pC": dec(&cs[0]), "pS": dec(&(t + cs[0] * k)),
         "dZ": pt_json(&mul(&b1, &k)), "dC": dec(&cs[1]), "dS": dec(&(t + cs[1] * k)),
+        "nZ": pt_json(&mul(&b2, &k)), "nC": dec(&cs[2]), "nS": dec(&(t + cs[2] * k)),
     }))
 }
