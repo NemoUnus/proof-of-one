@@ -6,10 +6,42 @@
 // TEST ONLY: not reviewed outside the project.
 
 use ark_bn254::{Bn254, Fq, Fq2, Fr, G1Affine, G2Affine, G1Projective};
-use ark_ec::{pairing::Pairing, AffineRepr, CurveGroup};
-use ark_ff::{One, PrimeField};
+use ark_ec::{pairing::{Pairing, PairingOutput}, AffineRepr, CurveGroup, VariableBaseMSM};
+use ark_ff::PrimeField;
 use serde_json::Value;
+use std::cell::RefCell;
 use std::str::FromStr;
+
+// The verifying key, checked and prepared once per instance (a Worker isolate serves many
+// requests): e(alpha, beta), -gamma and -delta prepared for the Miller loop, and the IC points.
+// It is kept with the exact JSON it came from and rebuilt if a different key is given.
+struct Prepared {
+    alpha_beta: PairingOutput<Bn254>,
+    gamma_neg: <Bn254 as Pairing>::G2Prepared,
+    delta_neg: <Bn254 as Pairing>::G2Prepared,
+    ic: Vec<G1Affine>,
+}
+thread_local! {
+    static PREPARED: RefCell<Option<(String, std::rc::Rc<Prepared>)>> = const { RefCell::new(None) };
+}
+
+fn prepared(vk: &Value) -> Result<std::rc::Rc<Prepared>, E> {
+    let key = serde_json::to_string(vk).map_err(|e| e.to_string())?;
+    if let Some(p) = PREPARED.with(|c| c.borrow().as_ref().filter(|(k, _)| *k == key).map(|(_, p)| p.clone())) {
+        return Ok(p);
+    }
+    let ic = vk["IC"].as_array().ok_or("IC expected")?.iter().map(g1).collect::<Result<Vec<_>, _>>()?;
+    if ic.len() < 2 { return Err("IC expected".into()); }
+    let (alpha, beta, gamma, delta) = (g1(&vk["vk_alpha_1"])?, g2(&vk["vk_beta_2"])?, g2(&vk["vk_gamma_2"])?, g2(&vk["vk_delta_2"])?);
+    let p = std::rc::Rc::new(Prepared {
+        alpha_beta: Bn254::pairing(alpha, beta),
+        gamma_neg: (-gamma).into(),
+        delta_neg: (-delta).into(),
+        ic,
+    });
+    PREPARED.with(|c| *c.borrow_mut() = Some((key, p.clone())));
+    Ok(p)
+}
 
 type E = String;
 
@@ -51,29 +83,36 @@ fn g2(v: &Value) -> Result<G2Affine, E> {
 }
 
 pub fn verify(vk: &Value, proof: &Value, signals: &Value) -> Result<bool, E> {
-    let ic = vk["IC"].as_array().ok_or("IC expected")?;
+    let k = prepared(vk)?;
     let s = signals.as_array().ok_or("public signals expected")?;
-    if ic.len() != s.len() + 1 { return Err(format!("{} public signals expected", ic.len() - 1)); }
-    let (alpha, beta, gamma, delta) = (g1(&vk["vk_alpha_1"])?, g2(&vk["vk_beta_2"])?, g2(&vk["vk_gamma_2"])?, g2(&vk["vk_delta_2"])?);
+    if k.ic.len() != s.len() + 1 { return Err(format!("{} public signals expected", k.ic.len() - 1)); }
     let (a, b, c) = (g1(&proof["pi_a"])?, g2(&proof["pi_b"])?, g1(&proof["pi_c"])?);
-    let mut acc: G1Projective = g1(&ic[0])?.into_group();
-    for (i, x) in s.iter().enumerate() {
-        let x: Fr = num::<Fr>(x)?;
-        acc += g1(&ic[i + 1])? * x;
-    }
-    let vk_x = acc.into_affine();
-    // e(-A, B) · e(alpha, beta) · e(vk_x, gamma) · e(C, delta) == 1
-    let r = Bn254::multi_pairing([-a, alpha, vk_x, c], [b, beta, gamma, delta]);
-    Ok(r.0 == <Bn254 as Pairing>::TargetField::one() && !a.is_zero())
+    if a.is_zero() { return Ok(false); }
+    let x = s.iter().map(num::<Fr>).collect::<Result<Vec<_>, _>>()?;
+    let vk_x = (k.ic[0].into_group() + G1Projective::msm(&k.ic[1..], &x).map_err(|_| "msm")?).into_affine();
+    // e(A, B) == e(alpha, beta) · e(vk_x, gamma) · e(C, delta)
+    let ml = Bn254::multi_miller_loop([a, vk_x, c], [<Bn254 as Pairing>::G2Prepared::from(b), k.gamma_neg.clone(), k.delta_neg.clone()]);
+    let lhs = Bn254::final_exponentiation(ml).ok_or("final exponentiation")?;
+    Ok(lhs == k.alpha_beta)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use ark_ff::One;
     fn load() -> (Value, Value) {
         let vk: Value = serde_json::from_str(&std::fs::read_to_string("../enrol-service/keys/doc_s2_vkey.json").unwrap()).unwrap();
         let ex: Value = serde_json::from_str(&std::fs::read_to_string("../enrol-service/keys/doc_s2_proof_example.json").unwrap()).unwrap();
         (vk, ex)
+    }
+    #[test]
+    fn timing() {
+        let (vk, ex) = load();
+        let t = std::time::Instant::now(); verify(&vk, &ex["proof"], &ex["publicSignals"]).unwrap();
+        let first = t.elapsed();
+        let t = std::time::Instant::now();
+        for _ in 0..20 { verify(&vk, &ex["proof"], &ex["publicSignals"]).unwrap(); }
+        eprintln!("verify: first {:?}, then {:?} per proof", first, t.elapsed() / 20);
     }
     #[test]
     fn example_proof() {
@@ -112,12 +151,5 @@ mod tests {
         for i in 0..a.len().max(b.len()) { let d = a.get(i).copied().unwrap_or(0) + b.get(i).copied().unwrap_or(0) + carry; out.push(d % 10); carry = d / 10; }
         if carry > 0 { out.push(carry); }
         out.iter().rev().map(|d| (d + b'0') as char).collect()
-    }
-    #[test]
-    fn timing() {
-        let (vk, ex) = load();
-        let t = std::time::Instant::now();
-        for _ in 0..5 { verify(&vk, &ex["proof"], &ex["publicSignals"]).unwrap(); }
-        eprintln!("verify: {:?} per proof (native)", t.elapsed() / 5);
     }
 }
