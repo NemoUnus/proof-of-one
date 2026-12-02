@@ -1,0 +1,10 @@
+{
+  "name": "proof-of-one-zkp-verifier",
+  "private": true,
+  "description": "Proof of One: verifies the interim iPhone path's ZKPassport proofs for the enrolment service (Decision #84). TEST ONLY.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "engines": { "node": "22.x" },
+  "scripts": { "test": "node --test test/*.test.mjs" },
+  "dependencies": { "@zkpassport/sdk": "0.22.0" }
+}

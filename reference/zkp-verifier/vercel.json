@@ -1,0 +1,14 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "regions": [
+    "fra1"
+  ],
+  "functions": {
+    "api/verify.js": {
+      "maxDuration": 60,
+      "memory": 2048,
+      "includeFiles": "node_modules/{@aztec,@aztec-foundation}/bb.js/{dest,build/amd64-linux}/**"
+    }
+  },
+  "ignoreCommand": "git diff HEAD^ HEAD --quiet -- ."
+}

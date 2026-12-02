@@ -1,0 +1,16 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Makes a random key in this browser (crypto.getRandomValues). Nothing is sent anywhere. -->
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Random key</title>
+<style>body{font:16px/1.5 system-ui,sans-serif;max-width:40rem;margin:2rem auto;padding:0 1rem;background:#fff;color:#111}
+code{display:block;word-break:break-all;padding:1rem;background:#f3f3f3;border-radius:8px;font-size:15px}
+button{font:inherit;padding:.5rem 1rem;margin-top:1rem}
+@media (prefers-color-scheme:dark){body{background:#111;color:#eee}code{background:#222}}</style></head>
+<body><h1>Random key</h1>
+<p>A new 256-bit key, made in this browser. Nothing is sent anywhere. Copy it into both places that need it, then close this page.</p>
+<code id="k"></code><button id="again">Make another</button>
+<script>
+const make = () => { const b = new Uint8Array(32); crypto.getRandomValues(b); document.getElementById("k").textContent = Array.from(b, (x) => x.toString(16).padStart(2, "0")).join(""); };
+document.getElementById("again").onclick = make; make();
+</script></body></html>
