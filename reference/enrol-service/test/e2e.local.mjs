@@ -1,13 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 // End to end, on one machine, as the phone does it (EnrolActivity) against the real service
 // code: a SYNTHETIC passport with the personal number in DG13; the service (src/service.js)
-// with SQLite in place of D1 and a local chain (ganache) holding the real DocVerifier;
+// with SQLite in place of D1, checking π_doc in its core with the service's verifying key;
 // π_doc made by the native prover (doc-prove) with the TEST-ONLY suite-2 key, the real tree
 // path from /path, the session's challenge and date, and fingerprints answered by /evaluate.
 // Not part of CI (needs the 179 MB key):
 //   node test/e2e.local.mjs <pk_c.bin> <doc_matrices.gz>
-// Needs: document-circuit's node_modules and build (document_s2.graph), contracts' build
-// (DocVerifier), native-prover's doc-prove and member-check (cargo build --release).
+// Needs: document-circuit's node_modules and build (document_s2.graph), native-prover's doc-prove and member-check (cargo build --release).
 import assert from "node:assert";
 import { createRequire } from "node:module";
 import { readFileSync, writeFileSync } from "node:fs";
@@ -27,8 +26,6 @@ const I = require(path.join(R, "document-circuit/src/icao"));
 const D = require(path.join(R, "document-circuit/src/document"));
 const FPm = require(path.join(R, "document-circuit/src/fingerprint"));
 const { buildEddsa } = require(path.join(R, "document-circuit/node_modules/circomlibjs"));
-const ganache = require(path.join(R, "contracts/node_modules/ganache"));
-const { ethers } = require(path.join(R, "contracts/node_modules/ethers"));
 const [pk, mat] = process.argv.slice(2);
 if (!pk || !mat) { console.error("usage: e2e.local.mjs <pk_c.bin> <doc_matrices.gz>"); process.exit(2); }
 
@@ -37,20 +34,14 @@ const db = new DatabaseSync(":memory:");
 db.exec(readFileSync(path.join(here, "..", "schema.sql"), "utf8"));
 const D1 = { prepare(sql) { const st = db.prepare(sql); const mk = (a) => ({ run: async () => ({ meta: { changes: Number(st.run(...a).changes) } }), first: async () => st.get(...a) ?? null, all: async () => ({ results: st.all(...a) }) }); return { bind: (...a) => mk(a), ...mk([]) }; } };
 
-// the chain, with the real verifier
-const eth = ganache.provider({ logging: { quiet: true } });
-const provider = new ethers.BrowserProvider(eth);
-const a = JSON.parse(readFileSync(path.join(R, "contracts/build/DocVerifier.json"), "utf8"));
-const c = await new ethers.ContractFactory(a.abi, a.bytecode, await provider.getSigner()).deploy();
-await c.waitForDeployment();
-
 const country = I.createCountry("UTO", 1, { suite: 2 });
 const env = {
   DB: D1, OPRF_KEY: randomHex(64), CREDENTIAL_KEY: randomHex(64), REVOCATION_KEY: randomHex(64),
   RULES: JSON.stringify({ UTO: { path: 1, pnSrc: 1, pnTag: "5F07" } }), CSCA_CERTS: I.certDer(country.csca.cert).toString("base64"),
-  RPC_URL: "http://chain", DOC_VERIFIER: await c.getAddress(), EPOCH: "0", DAILY_SESSIONS: "300",
+  EPOCH: "0", DAILY_SESSIONS: "300",
 };
-const deps = { core, fetch: async (url, init) => ({ json: async () => ({ jsonrpc: "2.0", id: 1, result: await eth.request(JSON.parse(init.body)) }) }) };
+const docVkey = JSON.parse(readFileSync(path.join(here, "..", "keys", "doc_s2_vkey.json"), "utf8"));
+const deps = { core, docVkey };
 const call = async (method, p, body) => {
   const r = await handle(new Request("https://enrol.test" + p, { method, headers: { "content-type": "application/json" }, body: body === undefined ? undefined : JSON.stringify(body) }), env, deps);
   const j = await r.json();

@@ -4,11 +4,12 @@
 import coreModule from "./core.wasm";
 import { makeCore } from "./core.js";
 import { handle } from "./service.js";
+import docVkey from "../keys/doc_s2_vkey.json"; // π_doc's verifying key, checked inside the Worker (review of v0.19, A1)
 
 let core = null;
 export default {
   fetch(request, env) {
     core ||= makeCore(coreModule);
-    return handle(request, env, { core });
+    return handle(request, env, { core, docVkey });
   },
 };

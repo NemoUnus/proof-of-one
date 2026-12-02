@@ -95,7 +95,7 @@ Every member gets a third keyed fingerprint, the **name key**, on both paths: na
 Matching order (the founder's rule):
 1. The **document key**, always: the same passport is refused on any path.
 2. The **person key**, whenever both the new enrolment and the stored member have one: a match is refused. If both have person keys and they differ, the name key is **not** used, because two different national numbers mean two different people even with the same name and birth date.
-3. The **name key**, only when the new enrolment or the stored member has no person key (an iPhone enrolment, or a name-path issuer): a match is refused.
+3. The **name key**, only when one side has no person key (an enrolment on the interim iPhone path): a match is refused. A member of a name-path issuer has a person key, which equals its name key, so rule 2 applies to it, not this rule; a collision with a number-path member would need two issuers that write the same nationality (review of v0.19, A5).
 
 This closes the gap of 4.2b across paths. What remains: two different people with the same name, birth date, sex and nationality, where one of them enrolled on iPhone; the second is wrongly refused. This is rare among the pilot's volunteers, and the refusal tells them to contact the coordinator.
 
@@ -128,7 +128,7 @@ There is one caveat. A backup made on the interim path is encrypted under the va
 ## 5. Measurements needed before building (Decision #50: build and measure first)
 
 1. π_vote and π_reg proving time and memory in Safari, with synthetic data (team session of 1 December, proposal 3). *Founder, 1 December: most iPhone users in the pilot have an iPhone 13 or later, so older models are not a priority; the measurement is made on the founder's own iPhone as part of normal testing, not as a separate step before building.*
-2. Whether the ZKPassport verifier (about 19 MB) runs inside the enrolment service. A Cloudflare Worker has a size limit; if it does not fit, a small separate verifier service is needed, which is a new provider for the private list (#69).
+2. Whether the ZKPassport verifier (about 19 MB) runs inside the enrolment service. A Cloudflare Worker has a size limit; if it does not fit, a small separate verifier service is needed, which is a new provider for the private list (#69). *Measured on 2 December 2026, with one real proof set from the founder's iPhone (five proofs), the SDK's local verification under Node 22 on a 2-core server: verified, 1.8–4.4 s and about 170 MB of memory per enrolment. It runs the native `bb` program of Aztec, downloads a public reference string (CRS) once, and asks ZKPassport's API for its certificate registry. None of this fits a Cloudflare Worker (about 10 ms of processor time and 128 MB on the free plan, no native programs). So option A needs a small separate verifier service, or verification on the project's own server once there is one. The proof set itself is not published: its circuit names reveal the document's signature algorithms.*
 3. Test vectors showing that the name rebuilt from ZKPassport's disclosed `lastname`/`firstname` equals the MRZ name bytes of the same documents, including long, hyphenated and truncated names. If it does not match exactly, the person key differs and the name path fails across paths.
 4. Whether the bridge carries the disclosed fields end-to-end encrypted, so that ZKPassport's bridge does not see them.
 

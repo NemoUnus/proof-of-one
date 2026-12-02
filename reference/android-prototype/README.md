@@ -48,11 +48,21 @@ The secrets and the credential stay in the app's private storage (`member.json`,
 - **What it is not.** A check made on the phone can be bypassed by a modified app, and it does not detect a printed photo or a screen held to the camera. In the pilot it stops honest mistakes (someone else's passport picked up at home) and gives the measurements; the design's defences (the attested enclave's face comparison, Decision #33) are not in the pilot.
 - **Translated.** The face check's texts are in the six languages. The technical test tools (face check test, enrolment proof test, ballot proof benchmark) stay in English and are folded under **▸ Test tools (English)** on the first screen, so that volunteers do not meet them.
 
+### v0.19.1: fixes from the independent review of v0.19
+
+A separate AI agent of the project, which did not write v0.19, reviewed it adversarially and statically (`docs/reviews/app-v0.19-independent-review.md`): one high finding (A1), three medium, and smaller ones. Fixed in this version and in the enrolment service:
+
+- **A1 (high):** π_doc was verified by `eth_call` to four public RPC endpoints, which saw every public signal, among them the name key; with the open `/evaluate`, anyone could then test whether a named person enrolled. The service now checks π_doc inside the Worker (`verifyGroth16` in the core, same TEST-ONLY key); no outside provider sees the fingerprints. What remains: whoever holds the OPRF key and the database can test a named person; consent v0.8 must say so.
+- **A2, A3:** a member enrolled before v0.19 who enrols again with the same passport is answered with the backup, as before, and now gets the name key filled in; the known person and the known document are looked up before the name key, so a restore is never refused for a namesake.
+- **A7, B1:** an app older than v0.19 is told to update (426, `minApp` in `/info`), a session from before the name key is refused (410), and the "same name" refusal is shown in the member's language with a pointer to the group's coordinator.
+- **B2:** round 1's secrets are cleared once the member number is derived and never go into the report.
+- Still open before volunteers: consent v0.8 (A8), the iPhone direction of the rule (A4, with the iPhone path), and a check that no enrolled member has an empty name key.
+
 ### v0.19: the name key (Decision #83)
 
 Enrolment computes a third keyed fingerprint, the **name key** (nationality, the name as written in the machine-readable zone, birth date, sex), beside the person key and the document key, for every passport whatever its issuer's rule. The phone sends a third blinded point to `/evaluate`, checks the service's third DLEQ proof, and π_doc proves the name key like the other two (29 public signals; 920,845 constraints in suite 2). The enrolment service keeps it so that a person who enrolled through the interim iPhone path (Decision #82), which has no person key for number-path issuers, cannot enrol again on Android with another passport. Nothing else changes on the phone, and the member number and backup still come from the person key.
 
-Needs the matching enrolment service (the same update), a new `DocVerifier` on the test network and the new TEST-ONLY proving key from this version's workflow run. **Not for volunteers before consent v0.8**, which says that the service keeps three fingerprints, not two. Enrolments made with earlier versions stay valid; their name key is empty.
+Needs the matching enrolment service (the same update), a new `DocVerifier` on the test network and the new TEST-ONLY proving key from this version's workflow run. **Not for volunteers before consent v0.8**, which says that the service keeps three fingerprints, not two. Enrolments made with earlier versions stay valid; their name key is empty until the member enrols again with the same passport (v0.19.1, A2).
 
 ### v0.18.1: fixes from the independent review of v0.17.2 and v0.18
 

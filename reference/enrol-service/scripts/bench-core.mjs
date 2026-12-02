@@ -14,4 +14,7 @@ console.log(`load ${tInit.toFixed(1)} ms`);
 console.log(`public   ${time(() => core.call("public", { secrets }))} ms`);
 console.log(`evaluate ${time(() => core.call("evaluate", { secrets, pB: pub.K, dB: pub.A, rand: randomHex(128) }))} ms`);
 console.log(`sign     ${time(() => core.call("sign", { secrets, fp: "1", attrs: ["1", "1", "1", "1", "0", "0", "0", "0"], cm: "1", epoch: "0", rand: randomHex(64) }))} ms`);
+const ex = JSON.parse(readFileSync(new URL("../keys/doc_s2_proof_example.json", import.meta.url), "utf8"));
+const vk = JSON.parse(readFileSync(new URL("../keys/doc_s2_vkey.json", import.meta.url), "utf8"));
+console.log(`verifyGroth16 ${time(() => core.call("verifyGroth16", { vk, proof: ex.proof, publicSignals: ex.publicSignals }))} ms`);
 for (const n of [2, 5, 11, 12]) console.log(`poseidon(${n}) ${time(() => core.call("poseidon", { inputs: Array.from({ length: n }, (_, i) => String(i + 1)) }))} ms`);

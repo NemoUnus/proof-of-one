@@ -10,10 +10,9 @@ preview_urls = false
 keep_vars = true      # keep the variables set in the dashboard when deploying from the repository
 
 [vars]
-RPC_URL = "https://sepolia.base.org"
-# Distinct operators, not RPC_URL. One must confirm a "yes" from RPC_URL; when RPC_URL does not
-# answer three times, at least two must answer and agree (service.js, verifyOnChain).
-RPC_FALLBACKS = "https://base-sepolia-rpc.publicnode.com,https://base-sepolia.drpc.org,https://base-sepolia.gateway.tenderly.co"
+# Since the review of v0.19 (A1), π_doc is checked inside the Worker with keys/doc_s2_vkey.json,
+# so that no RPC provider sees the keyed fingerprints. RPC_URL and RPC_FALLBACKS are no longer
+# used; they can be deleted from the dashboard. DOC_VERIFIER is shown in /info as a public reference.
 DOC_VERIFIER = "0x5DcBFaA0111d75047AACa970bbb429e2e6fD396d"   # deployment 7 (2 Dec 2026, with the name key, Decision #83), testnet/web/plan11.json
 EPOCH = "0"
 DAILY_SESSIONS = "300"

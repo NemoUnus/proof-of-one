@@ -10,6 +10,9 @@
 //   public    the public keys that belong to the service's secrets
 //   poseidon  Poseidon (circomlib parameters, 1 to 16 inputs), for the Worker's own hashes
 //   tree      root and path of the tree of checked signers (as ballot-circuit/src/trees.js)
+//   verifyGroth16  a Groth16 proof (snarkjs JSON) against a verifying key, so that π_doc is
+//             checked inside the Worker and its public signals, among them the keyed
+//             fingerprints, are not sent to outside RPC providers (review of v0.19, A1)
 //
 // The functions are pure: the Worker passes fresh random bytes (crypto.getRandomValues)
 // for every nonce, so no random source is needed inside WebAssembly.
@@ -26,6 +29,7 @@ use std::cell::RefCell;
 use std::str::FromStr;
 
 mod poseidon;
+pub mod groth16;
 
 pub type Error = String;
 pub type Pt = (Fr, Fr);
@@ -276,6 +280,7 @@ pub fn call(name: &str, input: &str) -> String {
             "verifyAnswer" => Ok(json!(verify_answer(&pt(&v["K"])?, &pt(&v["B"])?, &pt(&v["Z"])?,
                 &sc_of_fr(&fr(str_of(&v, "c")?)?), &sc_of_fr(&fr(str_of(&v, "s")?)?))?)),
             "verifySignature" => Ok(json!(verify_signature(&pt(&v["A"])?, &fr(str_of(&v, "msg")?)?, &pt(&v["R8"])?, str_of(&v, "S")?)?)),
+            "verifyGroth16" => Ok(json!(groth16::verify(&v["vk"], &v["proof"], &v["publicSignals"])?)),
             _ => Err(format!("unknown function {name}")),
         }
     };

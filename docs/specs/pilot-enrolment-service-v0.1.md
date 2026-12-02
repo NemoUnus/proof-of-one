@@ -10,7 +10,7 @@ The service is the only server in the pilot that knows anything about a member's
 |---|---|
 | blinded points `pB`, `dB`, `nB` (random-looking); the proof π_doc and its public signals: birth day, sex code, nationality code, expiry month, the face commitment `cFace`, the three keyed fingerprints (person, document and name key, Decision #83), the issuing state, the path; the commitment `cm` | the face, the chip photo, the MRZ, the document number, the personal number, the name, the identity secret, the identity leaf |
 
-It stores, per enrolled member, only: person key `Fp`, document key `Fd`, issuing state, path, the time of enrolment. Deleted after the pilot (Decision #57, point 5).
+It stores, per enrolled member, only: person key `Fp`, document key `Fd`, name key `Fn` (Decision #83; a keyed fingerprint of nationality, MRZ name, birth date and sex, which the holder of the OPRF key can test against a named person: review of v0.19, A1), issuing state, path, the time of enrolment, and the member's encrypted backup if the phone sent one (Decision #59). Deleted after the pilot (Decision #57, point 5).
 
 ## 2. Flow
 
@@ -22,7 +22,7 @@ Phone                                   Service                              Tes
   3. POST /evaluate {session, pB, dB, nB} ─►  Z = k·B for all three, DLEQ proofs
      (fingerprint round 2 on the phone; π_doc with challenge, pB, pZ, dB, dZ, nB, nZ)
   4. POST /enrol {session, π_doc, cm} ►  checks (§3); reserves Fp, Fd;
-                                         signs the credential  ◄─────────────  verifies π_doc by eth_call
+                                         verifies π_doc, signs the credential
      ◄──────────────────────────────────  credential (σ, rn, link, epoch)
   5. after a random delay: π_reg through the relay ──────────────────────────►  IdentityRegistry.register
   6. a scheduled job inserts full batches of 4 ──────────────────────────────►  insertBatch
@@ -42,7 +42,7 @@ Phone                                   Service                              Tes
 
 - **Cloudflare Workers, free plan**, like the relay; deployed from this repository. Free Workers may use about 10 ms of processor time per request. Curve arithmetic in JavaScript would exceed that, so the service's cryptography (OPRF answer and DLEQ, credential signature, Poseidon) is the Rust code of `native-prover` compiled to WebAssembly.
 - **Measured (21 November 2026):** the core compiled to WebAssembly takes 4.4–5.0 ms for an evaluation (both answers with their DLEQ proofs and subgroup checks) and 2.2–2.6 ms for a credential, on a server under Node 22 (`reference/enrol-service`).
-- **π_doc is verified by a verifier contract** on the test network, called with `eth_call`: free, no transaction, and the pairing does not run in the Worker (`DocVerifier`, 375,678 gas in an `eth_call`). The contract is deployed once (a step of the next test-network plan). Its key is the TEST-ONLY, reproducible one the app uses.
+- **π_doc is verified inside the Worker** (since the review of v0.19, A1): a Groth16 check in the core, with the TEST-ONLY, reproducible key the app uses (`keys/doc_s2_vkey.json`). Until then it was verified by the contract `DocVerifier` by `eth_call` to public RPC endpoints, which saw every public signal, among them the keyed fingerprints. The contract stays deployed as a public reference with the same key.
 - **Storage:** Cloudflare D1 (SQLite), free tier: sessions (deleted after 10 minutes), members (`Fp`, `Fd`, issuer, path, time), daily counters.
 - **Secrets** (in the Cloudflare dashboard, never in files): the OPRF key `k`, the credential signing keys, the revocation-handle secret.
 - **Limits and openness (Decision #53, point 1):** one OPRF evaluation per session; sessions per day capped (for the pilot, 300); `/info` shows the running number of evaluations and of enrolments, so that a holder of the service who evaluated guesses would show in the counts.

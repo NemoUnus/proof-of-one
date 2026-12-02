@@ -261,6 +261,9 @@ class EnrolActivity : Activity() {
     private fun explain(e: EnrolService.Failure, stage: String): String {
         val m = e.message ?: ""
         return when {
+            e.body?.optBoolean("sameName") == true -> L10n.t("sameName")
+            e.status == 426 || "update the app" in m -> L10n.t("updateApp")
+            "started before the name key" in m -> L10n.t("sessionExpired")
             "not part of the pilot" in m -> L10n.t("notInPilot")
             "used up" in m || "too many new signers" in m -> L10n.t("busyToday")
             "session expired" in m -> L10n.t("sessionExpired")
@@ -525,6 +528,9 @@ class EnrolActivity : Activity() {
                 val keys = NativeProver.fpComplete(h, prep.toString(), info.getJSONArray("K").toString(), ans.toString())
                 if (JSONObject(keys).has("error")) error("fingerprint, round 2: " + JSONObject(keys).getString("error"))
                 val mem = JSONObject(NativeProver.fpMember(prep.toString(), ans.toString()))
+                // review of v0.19, B2: round 1's secrets (pX, dX, nX and their blinds) are not kept
+                // after this point and never go into the report
+                for (k in prep.keys().asSequence().toList()) prep.remove(k)
                 if (mem.has("error")) error("member number: " + mem.getString("error"))
                 number = mem.getString("memberNumber")
                 val backupSeed = mem.getString("backupSeed")

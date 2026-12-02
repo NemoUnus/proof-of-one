@@ -2,6 +2,8 @@
 -- before deploying the service version that uses it. Members enrolled before keep fn empty;
 -- the person key may now be empty (interim iPhone path, Decision #82), which needs the
 -- members table to be rebuilt (SQLite cannot drop NOT NULL in place).
+-- APPLIED on 2 December 2026. Do not run it again: the first ALTER fails on a second run, and an
+-- executor that went on past it would copy every name key as NULL (review of v0.19, A6).
 ALTER TABLE sessions ADD COLUMN nB TEXT;
 ALTER TABLE sessions ADD COLUMN nZ TEXT;
 CREATE TABLE members_new (

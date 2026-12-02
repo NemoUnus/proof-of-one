@@ -711,6 +711,26 @@ object L10n {
             "Die Art der digitalen Signatur dieses Passes wird im Pilotversuch noch nicht unterstützt; er kann nicht registriert werden.",
             "Тип цифровой подписи этого паспорта пока не поддерживается в пилоте, поэтому его нельзя зарегистрировать.",
             "试点暂不支持此护照的数字签名类型，因此无法注册。"),
+        // review of v0.19, B1: the refusal Decision #83 expects a namesake to meet
+        "sameName" to listOf(
+            "Someone with the same name, date of birth, sex and nationality is already a member, enrolled on another kind of phone.\n\nIf that is not you, please tell the group's coordinator. Nothing was saved on this phone.",
+            "فرد دیگری با همین نام، تاریخ تولد، جنسیت و ملیت پیش‌تر با نوع دیگری از گوشی عضو شده است.\n\nاگر آن فرد شما نیستید، لطفاً به هماهنگ‌کننده‌ی گروه خبر دهید. چیزی روی این گوشی ذخیره نشد.",
+            "شخص بالاسم نفسه وتاريخ الميلاد والجنس والجنسية نفسها عضو بالفعل، وقد سجّل بنوع آخر من الهواتف.\n\nإن لم يكن ذلك أنت، فالرجاء إبلاغ منسّق المجموعة. لم يُحفظ شيء على هذا الهاتف.",
+            "Une personne de même nom, date de naissance, sexe et nationalité est déjà membre, inscrite avec un autre type de téléphone.\n\nSi ce n'est pas vous, prévenez le coordinateur du groupe. Rien n'a été enregistré sur ce téléphone.",
+            "Alguien con el mismo nombre, fecha de nacimiento, sexo y nacionalidad ya es miembro, inscrito con otro tipo de teléfono.\n\nSi no es usted, avise al coordinador del grupo. No se guardó nada en este teléfono.",
+            "Eine Person mit gleichem Namen, Geburtsdatum, Geschlecht und gleicher Staatsangehörigkeit ist bereits Mitglied, angemeldet mit einer anderen Art von Telefon.\n\nWenn das nicht Sie sind, sagen Sie bitte der Koordination der Gruppe Bescheid. Auf diesem Telefon wurde nichts gespeichert.",
+            "Человек с тем же именем, датой рождения, полом и гражданством уже является участником и зарегистрирован с телефона другого типа.\n\nЕсли это не вы, сообщите координатору группы. На этом телефоне ничего не сохранено.",
+            "已有一位姓名、出生日期、性别和国籍都相同的人用另一类手机登记为成员。\n\n如果那不是您，请告知小组协调人。此手机上未保存任何内容。"),
+        // review of v0.19, A7: an app older than the service's minimum
+        "updateApp" to listOf(
+            "This version of the app is too old for the service. Please install the latest version and try again.",
+            "این نسخه‌ی برنامه برای این سرویس قدیمی است. لطفاً تازه‌ترین نسخه را نصب کنید و دوباره امتحان کنید.",
+            "هذا الإصدار من التطبيق قديم بالنسبة إلى الخدمة. الرجاء تثبيت أحدث إصدار والمحاولة مرة أخرى.",
+            "Cette version de l'application est trop ancienne pour le service. Installez la dernière version et réessayez.",
+            "Esta versión de la aplicación es demasiado antigua para el servicio. Instale la última versión e inténtelo de nuevo.",
+            "Diese Version der App ist für den Dienst zu alt. Bitte installieren Sie die neueste Version und versuchen Sie es erneut.",
+            "Эта версия приложения слишком старая для сервиса. Установите последнюю версию и попробуйте снова.",
+            "此版本的应用对该服务来说过旧。请安装最新版本后重试。"),
         "notInPilot" to listOf(
             "Passports from this country are not part of the pilot yet.",
             "پاسپورت‌های این کشور هنوز در این آزمایش پذیرفته نمی‌شوند.",

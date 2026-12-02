@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 // The enrolment service (src/service.js) end to end, with the phone's side from the
 // reference code (document-circuit/src/fingerprint.js), the core in WebAssembly, an
-// in-memory SQLite in place of D1, and a stand-in for the test network's verifier (the real
-// verifier contract is checked with a real π_doc in reference/contracts).
+// in-memory SQLite in place of D1. π_doc is checked inside the core (verifyGroth16, review of
+// v0.19, A1); most tests stand in for that check with `proofSays`, and one test runs the real
+// check on the real example proof (keys/doc_s2_proof_example.json).
 // SYNTHETIC DOCUMENTS and TEST secrets only. Needs Node 22 (node:sqlite) and
 // reference/document-circuit's node_modules.
 import test from "node:test";
@@ -13,14 +14,14 @@ import { DatabaseSync } from "node:sqlite";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
 import { makeCore, randomHex } from "../src/core.js";
-import { handle, SIGNALS, natCode, dayNumber, verifyCalldata, keySet } from "../src/service.js";
+import { handle, SIGNALS, natCode, dayNumber, keySet, MIN_APP } from "../src/service.js";
 
 const require = createRequire(import.meta.url);
 const here = path.dirname(fileURLToPath(import.meta.url));
 const FPm = require("../../document-circuit/src/fingerprint");
 const I = require("../../document-circuit/src/icao");
 const { buildEddsa } = require("../../document-circuit/node_modules/circomlibjs");
-const core = makeCore(new WebAssembly.Module(readFileSync(process.env.CORE_WASM || path.join(here, "..", "src", "core.wasm"))));
+const realCore = makeCore(new WebAssembly.Module(readFileSync(process.env.CORE_WASM || path.join(here, "..", "src", "core.wasm"))));
 
 // D1's interface over node:sqlite
 function fakeD1() {
@@ -47,31 +48,26 @@ const k = () => BigInt("0x" + env.OPRF_KEY) % FP.L;
 const env = {
   OPRF_KEY: randomHex(64), CREDENTIAL_KEY: randomHex(64), REVOCATION_KEY: randomHex(64),
   RULES: JSON.stringify({ UTO: { path: 1, pnSrc: 0 }, ZZZ: { path: 1, pnSrc: 1, pnTag: "5F10" } }),
-  DSC_ROOTS: `999, ${ROOT}`, RPC_URL: "https://rpc.test", RPC_FALLBACKS: "https://f1.test, https://f2.test,https://f3.test", DOC_VERIFIER: "0x0000000000000000000000000000000000000001", EPOCH: "0", DAILY_SESSIONS: "300",
+  DSC_ROOTS: `999, ${ROOT}`, DOC_VERIFIER: "0x0000000000000000000000000000000000000001", EPOCH: "0", DAILY_SESSIONS: "300",
 };
-let chainSays = true, calls = [];
-// endpoint behaviour, per URL: undefined = answers chainSays; "down" = throws; "busy" = HTTP 429;
-// "error" = a JSON-RPC error; true/false = answers that value (a dishonest endpoint)
-let endpoint = {};
-const deps = {
-  core, now: () => clock, sleep: async () => {},
-  fetch: async (url, init) => {
-    calls.push({ url, ...JSON.parse(init.body) });
-    const how = endpoint[url];
-    if (how === "down") throw new Error("connection refused");
-    if (how === "busy") return { ok: false, status: 429, json: async () => { throw new Error("not JSON"); } };
-    if (how === "error") return { ok: true, json: async () => ({ jsonrpc: "2.0", id: 1, error: { code: -32016, message: "over rate limit" } }) };
-    const says = typeof how === "boolean" ? how : chainSays;
-    return { ok: true, json: async () => ({ jsonrpc: "2.0", id: 1, result: "0x" + (says ? "1" : "0").padStart(64, "0") }) };
+// the stand-in for π_doc's check: everything else goes to the real core
+let proofSays = true, checks = [];
+const docVkey = JSON.parse(readFileSync(path.join(here, "..", "keys", "doc_s2_vkey.json"), "utf8"));
+const core = {
+  call(fn, arg) {
+    if (fn !== "verifyGroth16") return realCore.call(fn, arg);
+    checks.push(arg);
+    return proofSays;
   },
 };
+const deps = { core, docVkey, now: () => clock, sleep: async () => {} };
 const call = async (method, p, body) => {
   const r = await handle(new Request("https://enrol.test" + p, { method, headers: { "content-type": "application/json" }, body: body === undefined ? undefined : JSON.stringify(body) }), env, deps);
   return { status: r.status, body: await r.json() };
 };
 
 test.before(async () => { FP = await FPm.init(); eddsa = await buildEddsa(); });
-test.beforeEach(() => { env.DB = fakeD1(); chainSays = true; calls = []; endpoint = {}; clock = Date.UTC(2026, 10, 21, 10); });
+test.beforeEach(() => { env.DB = fakeD1(); proofSays = true; checks = []; clock = Date.UTC(2026, 10, 21, 10); });
 
 const A = { surname: "TESTER", given: "ALEX", number: "X12345678", birth: "900101", sex: "F", expiry: "350101", personal: "12345678901234" };
 const dg1 = (p) => Buffer.from(I.dg1Of(I.mrzTD3(p)));
@@ -113,9 +109,9 @@ test("a member enrols once: credential verifies, fingerprints reserved, counts s
   assert.strictEqual(r.status, 200, JSON.stringify(r.body));
   const c = r.body.credential, F = eddsa.F;
   assert.ok(eddsa.verifyPoseidon(F.e(BigInt(r.body.msg)), { R8: c.R8.map((x) => F.e(BigInt(x))), S: BigInt(c.S) }, c.A.map((x) => F.e(BigInt(x)))));
-  assert.strictEqual(calls.filter((c) => c.url === env.RPC_URL).length, 1);   // and the fallbacks confirm it
-  assert.strictEqual(calls[0].params[0].data.slice(0, 10), "0x54b8a146");
-  assert.strictEqual(calls[0].params[0].data.length, 2 + 8 + 64 * (8 + 29));
+  assert.strictEqual(checks.length, 1);   // π_doc checked once, in the Worker, with the service's key
+  assert.strictEqual(checks[0].vk, docVkey);
+  assert.strictEqual(checks[0].publicSignals.length, 29);
   const rows = env.DB.sql.prepare("SELECT * FROM members").all();
   assert.strictEqual(rows.length, 1);
   assert.deepStrictEqual(Object.keys(rows[0]).sort(), ["backup", "created", "fd", "fn", "fp", "issuer", "path"]);
@@ -163,7 +159,7 @@ test("bad points are refused, and the session is spent", async () => {
   assert.strictEqual((await call("POST", "/evaluate", { session: s.session, pB: good, dB: good, nB: good })).status, 409);
 });
 
-test("proofs that do not match the session, the date, the rule or the signer tree are refused before the chain", async () => {
+test("proofs that do not match the session, the date, the rule or the signer tree are refused before the proof is checked", async () => {
   const cases = [
     [(v) => ({ ...v, challenge: 1n }), /not for this session/],
     [(v) => ({ ...v, pZ0: v.dZ0 }), /not for this session/],
@@ -181,7 +177,7 @@ test("proofs that do not match the session, the date, the rule or the signer tre
     assert.strictEqual(r.status, 403, JSON.stringify(r.body));
     assert.match(r.body.error, msg);
   }
-  assert.strictEqual(calls.length, 0);
+  assert.strictEqual(checks.length, 0);
   // the DG13 rule: path 1 with pnSrc 1 and the tag
   const ok = await (await phone(A, { issuer: "ZZZ", tamper: (v) => ({ ...v, pnSrc: 1n, pnTag: 0x5f10n }) })).enrol();
   assert.strictEqual(ok.status, 200, JSON.stringify(ok.body));
@@ -189,14 +185,14 @@ test("proofs that do not match the session, the date, the rule or the signer tre
   assert.strictEqual(wrongTag.status, 403);
 });
 
-test("a proof the verifier rejects is refused, reserves nothing, and spends the session", async () => {
-  chainSays = false;
+test("a proof that does not verify is refused, reserves nothing, and spends the session", async () => {
+  proofSays = false;
   const p = await phone();
   const r = await p.enrol();
   assert.strictEqual(r.status, 403);
   assert.match(r.body.error, /does not verify/);
   assert.strictEqual(env.DB.sql.prepare("SELECT count(*) AS n FROM members").get().n, 0);
-  chainSays = true;
+  proofSays = true;
   assert.strictEqual((await p.enrol()).status, 409);
 });
 
@@ -215,13 +211,6 @@ test("issuers without a rule are refused; the daily cap holds; missing secrets a
   env.OPRF_KEY = key;
   assert.strictEqual(r.status, 500);
   assert.match(r.body.error, /secret/);
-});
-
-test("calldata: G2 coordinates are swapped for the precompile", () => {
-  const d = verifyCalldata({ pi_a: ["1", "2"], pi_b: [["3", "4"], ["5", "6"]], pi_c: ["7", "8"] }, Array(24).fill("9"));
-  const w = (i) => BigInt("0x" + d.slice(10 + 64 * i, 10 + 64 * (i + 1)));
-  assert.deepStrictEqual([0, 1, 2, 3, 4, 5, 6, 7, 8].map(w), [1n, 2n, 4n, 3n, 6n, 5n, 7n, 8n, 9n]);
-  assert.throws(() => verifyCalldata({ pi_a: ["x"] }, []));
 });
 
 test("day numbers as π_doc's", () => {
@@ -251,7 +240,7 @@ test("backup: stored once after enrolment, returned when the same person enrols 
   assert.strictEqual(other.status, 200);
   assert.ok(!("backup" in other.body));
   // a proof that does not verify gets no backup
-  chainSays = false;
+  proofSays = false;
   const bad = await (await phone()).enrol();
   assert.strictEqual(bad.status, 403);
   assert.ok(!("backup" in bad.body));
@@ -263,81 +252,6 @@ test("key set (Decision #61): this service's path, or null until it is published
   assert.strictEqual(keySet({}, "7"), null);
   assert.strictEqual(keySet({ KEY_SET: JSON.stringify(ks) }, "8"), null, "a key not in the set");
   assert.strictEqual(keySet({ KEY_SET: "not json" }, "7"), null);
-});
-
-// ---- the test network's endpoints (25 November 2026: the public endpoint refused the service)
-async function enrolWith(person) { return (await phone(person)).enrol(); }
-test("the primary endpoint is asked again when it does not answer, and its yes is confirmed by another endpoint", async () => {
-  let n = 0;
-  const real = deps.fetch;
-  deps.fetch = async (url, init) => (url === env.RPC_URL && n++ < 2 ? { ok: false, status: 429, json: async () => ({}) } : real(url, init));
-  try {
-    const r = await enrolWith(A);
-    assert.strictEqual(r.status, 200, JSON.stringify(r.body));
-    assert.strictEqual(calls.filter((c) => c.url === env.RPC_URL).length, 1);   // the third try answered
-    assert.ok(calls.filter((c) => c.url !== env.RPC_URL).length >= 1);   // a second endpoint confirmed
-  } finally { deps.fetch = real; }
-});
-test("the primary endpoint is down: two independent endpoints that agree decide", async () => {
-  endpoint[env.RPC_URL] = "down"; endpoint["https://f3.test"] = "busy";
-  const r = await enrolWith(A);
-  assert.strictEqual(r.status, 200, JSON.stringify(r.body));
-  assert.strictEqual(calls.filter((c) => c.url === env.RPC_URL).length, 3);
-});
-test("the primary endpoint is down: a forged proof is refused when the endpoints that answer say so", async () => {
-  endpoint[env.RPC_URL] = "error"; chainSays = false;
-  const r = await enrolWith(A);
-  assert.strictEqual(r.status, 403, JSON.stringify(r.body));
-});
-test("one dishonest endpoint cannot make a forged proof pass: endpoints that disagree are refused", async () => {
-  endpoint[env.RPC_URL] = "busy"; chainSays = false; endpoint["https://f2.test"] = true;
-  const r = await enrolWith(A);
-  assert.strictEqual(r.status, 502, JSON.stringify(r.body));
-  assert.match(r.body.error, /disagree/);
-});
-test("only one endpoint answers: no decision, try again", async () => {
-  endpoint[env.RPC_URL] = "down"; endpoint["https://f1.test"] = "down"; endpoint["https://f2.test"] = "busy";
-  const r = await enrolWith(A);
-  assert.strictEqual(r.status, 502, JSON.stringify(r.body));
-  assert.match(r.body.error, /did not answer/);
-});
-
-// ---- review of app v0.17, N9
-test("the primary alone cannot make a forged proof pass: its yes needs a second endpoint", async () => {
-  endpoint[env.RPC_URL] = true; chainSays = false;   // a lying primary; the others tell the truth
-  const r = await enrolWith(A);
-  assert.strictEqual(r.status, 502, JSON.stringify(r.body));
-  assert.match(r.body.error, /disagree/);
-});
-test("a yes from the primary with no second endpoint answering is not enough", async () => {
-  for (const u of ["https://f1.test", "https://f2.test", "https://f3.test"]) endpoint[u] = "down";
-  const r = await enrolWith(A);
-  assert.strictEqual(r.status, 502, JSON.stringify(r.body));
-  assert.match(r.body.error, /second endpoint/);
-});
-test("a no from the primary is a refusal", async () => {
-  endpoint[env.RPC_URL] = false;
-  const r = await enrolWith(A);
-  assert.strictEqual(r.status, 403, JSON.stringify(r.body));
-});
-test("no answer gives the session back: the same enrolment can be sent again", async () => {
-  const p = await phone(A);
-  for (const u of [env.RPC_URL, "https://f1.test", "https://f2.test", "https://f3.test"]) endpoint[u] = "down";
-  const r1 = await p.enrol();
-  assert.strictEqual(r1.status, 502, JSON.stringify(r1.body));
-  endpoint = {};
-  const r2 = await p.enrol();
-  assert.strictEqual(r2.status, 200, JSON.stringify(r2.body));
-});
-test("the same endpoint listed twice, or the primary listed again, does not count twice", async () => {
-  const saved = env.RPC_FALLBACKS;
-  env.RPC_FALLBACKS = `https://f1.test, https://f1.test, ${env.RPC_URL}`;
-  endpoint[env.RPC_URL] = "down";
-  try {
-    const r = await enrolWith(A);
-    assert.strictEqual(r.status, 502, JSON.stringify(r.body));
-    assert.match(r.body.error, /did not answer/);
-  } finally { env.RPC_FALLBACKS = saved; }
 });
 
 test("the name key (Decision #83): kept per member; compared only with members that have no person key", async () => {
@@ -352,10 +266,10 @@ test("the name key (Decision #83): kept per member; compared only with members t
   assert.match(r.body.error, /same name/);
   assert.strictEqual(r.body.sameName, true);
   assert.strictEqual(env.DB.sql.prepare("SELECT count(*) AS n FROM members").get().n, 3);
-  // a name key alone missing: three points are required
+  // a name key alone missing: an app older than v0.19 (review of v0.19, A7)
   const s = (await call("POST", "/session", { issuer: "UTO" })).body;
   const prep = FP.prepare(dg1(A), 2026, 1);
-  assert.strictEqual((await call("POST", "/evaluate", { session: s.session, pB: S(prep.person.B), dB: S(prep.document.B) })).status, 400);
+  assert.strictEqual((await call("POST", "/evaluate", { session: s.session, pB: S(prep.person.B), dB: S(prep.document.B) })).status, 426);
 });
 
 test("the D1 migration of Decision #83 keeps existing members and their backups", async () => {
@@ -369,4 +283,65 @@ test("the D1 migration of Decision #83 keeps existing members and their backups"
   db.prepare("INSERT INTO members (fp, fd, fn, issuer, path, created) VALUES (NULL, 'd2', 'n2', 7, 2, 6)").run();
   assert.throws(() => db.prepare("INSERT INTO members (fp, fd, fn, issuer, path, created) VALUES ('p1', 'd3', 'n3', 7, 1, 6)").run(), /UNIQUE/);
   assert.strictEqual(db.prepare("PRAGMA table_info(sessions)").all().filter((c) => c.name === "nB" || c.name === "nZ").length, 2);
+});
+
+// ---- review of app v0.19
+// A1: the real check, in the core, on the real example proof. The core.wasm in the repository is
+// rebuilt by CI; an older one without verifyGroth16 skips this test locally, never in CI.
+test("π_doc is checked in the core: the example proof verifies, a changed signal does not", (t) => {
+  const ex = JSON.parse(readFileSync(path.join(here, "..", "keys", "doc_s2_proof_example.json"), "utf8"));
+  const args = { vk: docVkey, proof: ex.proof, publicSignals: ex.publicSignals };
+  let yes;
+  try { yes = realCore.call("verifyGroth16", args); } catch (e) {
+    if (!process.env.CI && /unknown|verifyGroth16/i.test(String(e.message || e))) return t.skip("core.wasm without verifyGroth16 (CI rebuilds it)");
+    throw e;
+  }
+  assert.strictEqual(yes, true);
+  // its processor time, against the Worker's budget of about 10 ms per request (free plan)
+  const t0 = performance.now(); for (let i = 0; i < 10; i++) realCore.call("verifyGroth16", args);
+  t.diagnostic(`verifyGroth16: ${((performance.now() - t0) / 10).toFixed(2)} ms per proof (WebAssembly, Node)`);
+  const changed = [...ex.publicSignals]; changed[6] = (BigInt(changed[6]) + 1n).toString();
+  assert.strictEqual(realCore.call("verifyGroth16", { ...args, publicSignals: changed }), false);
+  assert.throws(() => realCore.call("verifyGroth16", { ...args, publicSignals: ex.publicSignals.slice(1) }));
+});
+
+// A2 and A3: a member enrolled before the name key restores; a namesake without a person key
+// must not block the restore, and the member's name key is filled in.
+test("restore before the name key: answered with the backup, fn filled in, not refused for a namesake", async () => {
+  const first = await phone();
+  assert.strictEqual((await first.enrol()).status, 200);
+  assert.strictEqual((await call("POST", "/backup", { session: first.session, backup: "v1.QUJDRA==" })).status, 200);
+  env.DB.sql.prepare("UPDATE members SET fn = NULL").run();   // as rows enrolled before migrate-83
+  env.DB.sql.prepare("INSERT INTO members (fp, fd, fn, issuer, path, created) VALUES (NULL, 'fd-iphone', ?, 1, 2, 0)").run(first.out.nameKey.toString());
+  const again = await (await phone()).enrol();
+  assert.strictEqual(again.status, 409, JSON.stringify(again.body));
+  assert.strictEqual(again.body.alreadyEnrolled, true);
+  assert.strictEqual(again.body.backup, "v1.QUJDRA==");
+  assert.ok(!again.body.sameName);
+  assert.strictEqual(env.DB.sql.prepare("SELECT fn FROM members WHERE fp = ?").get(first.out.personKey.toString()).fn, first.out.nameKey.toString());
+  assert.strictEqual(env.DB.sql.prepare("SELECT count(*) AS n FROM members WHERE fp IS NOT NULL AND fn IS NULL").get().n, 0);
+});
+
+test("a known document is reported as a known document, not as a namesake", async () => {
+  const p = await phone();
+  env.DB.sql.prepare("INSERT INTO members (fp, fd, fn, issuer, path, created) VALUES (NULL, ?, ?, 1, 2, 0)").run(p.out.documentKey.toString(), p.out.nameKey.toString());
+  const r = await p.enrol();
+  assert.strictEqual(r.status, 409, JSON.stringify(r.body));
+  assert.match(r.body.error, /document is already enrolled/);
+  assert.ok(!r.body.sameName);
+});
+
+// A7: an app older than v0.19 is told to update; a session from before the name key is refused.
+test("an app without the name key is told to update; an old session cannot enrol", async () => {
+  assert.strictEqual((await call("GET", "/info")).body.minApp, MIN_APP);
+  const s = (await call("POST", "/session", { issuer: "UTO" })).body;
+  const prep = FP.prepare(dg1(A), 2026, 1);
+  const r = await call("POST", "/evaluate", { session: s.session, pB: S(prep.person.B), dB: S(prep.document.B) });
+  assert.strictEqual(r.status, 426, JSON.stringify(r.body));
+  assert.strictEqual(r.body.minApp, MIN_APP);
+  const p = await phone();
+  env.DB.sql.prepare("UPDATE sessions SET nB = NULL, nZ = NULL WHERE id = ?").run(p.session);
+  const e = await p.enrol();
+  assert.strictEqual(e.status, 410, JSON.stringify(e.body));
+  assert.strictEqual(checks.length, 0);
 });

@@ -240,7 +240,7 @@ template DocumentProof(maxE, maxSA, depth, LDS_HB, SIG_HB, K, EBITS, ALG) {
     signal output personKey;
     signal output documentKey;
     signal output issuer;
-    signal output nameKey;       // Decision #83: last, so that the earlier signals keep their places
+    signal output nameKey;       // Decision #83: last of the outputs, so that the earlier outputs keep their places; every public input moves by one, and pnSrc, pnTag by five, after the name key's four inputs (22→27, 23→28 among the signals; review of v0.19, A10)
 
     // Bind the commitment and the challenge into the proof.
     signal cmSq;

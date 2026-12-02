@@ -32,9 +32,11 @@
 //                  only their SHA-256 fingerprints are published
 //   DSC_ROOTS      extra accepted roots (comma-separated), for tests; the tree's own roots
 //                  are always accepted
-//   RPC_URL, DOC_VERIFIER   the test network and π_doc's verifier contract
-//   RPC_FALLBACKS           independent endpoints of the same network: one confirms a "yes"
-//                           from RPC_URL, two decide when it does not answer (verifyOnChain)
+//   DOC_VERIFIER            π_doc's verifier contract on the test network, shown in /info as a
+//                           public reference. /enrol checks π_doc inside the Worker with the same
+//                           verifying key (keys/doc_s2_vkey.json), so that no outside RPC provider
+//                           sees the keyed fingerprints (review of v0.19, A1). RPC_URL and
+//                           RPC_FALLBACKS are no longer used.
 //   EPOCH, DAILY_SESSIONS   credential epoch ("0"); sessions per day (300)
 //   DB             the D1 database (schema.sql)
 import { randomHex } from "./core.js";
@@ -53,12 +55,12 @@ const BACKUP_MAX = 12000;
 const isBackup = (b) => typeof b === "string" && b.length <= BACKUP_MAX && /^v1\.[A-Za-z0-9+/]+={0,2}$/.test(b);
 
 // π_doc's public signals, in order (docs/specs/document-fingerprint-oprf-v0.1.md, §5).
+export const MIN_APP = 27; // app v0.19, the first with the name key (Decision #83)
 export const SIGNALS = ["birthDay", "sexCode", "natCode", "expMonth", "cFace", "personKey", "documentKey", "issuer", "nameKey",
   "dscRoot", "today", "currentYear", "cm", "challenge", "path", "pB0", "pB1", "pZ0", "pZ1", "dB0", "dB1", "dZ0", "dZ1",
   "nB0", "nB1", "nZ0", "nZ1", "pnSrc", "pnTag"];
 const P = 21888242871839275222246405745257275088548364400416034343698204186575808495617n;
 const isField = (x) => typeof x === "string" && /^(0|[1-9][0-9]{0,76})$/.test(x) && BigInt(x) < P;
-const isUint = (x) => typeof x === "string" && /^(0|[1-9][0-9]{0,77})$/.test(x) && BigInt(x) < 2n ** 256n;
 const isPoint = (p) => Array.isArray(p) && p.length === 2 && p.every(isField);
 
 export function natCode(s) {
@@ -88,73 +90,11 @@ async function count(db, name, by = 1) {
 }
 async function counter(db, name) { return (await db.prepare("SELECT n FROM counters WHERE name = ?1").bind(name).first())?.n ?? 0; }
 
-// Groth16 verification on the test network: DocVerifier.verifyProof by eth_call (free).
-const SELECTOR = "54b8a146"; // verifyProof(uint256[2],uint256[2][2],uint256[2],uint256[29])
-export function verifyCalldata(proof, signals) {
-  const { pi_a: a, pi_b: b, pi_c: c } = proof || {};
-  const ok = Array.isArray(a) && Array.isArray(c) && Array.isArray(b) && b.length >= 2 && [a[0], a[1], c[0], c[1], b[0][0], b[0][1], b[1][0], b[1][1]].every(isUint);
-  if (!ok) refuse(400, "malformed proof");
-  // snarkjs gives G2 coordinates as [c0, c1]; the precompile takes [c1, c0]
-  const words = [a[0], a[1], b[0][1], b[0][0], b[1][1], b[1][0], c[0], c[1], ...signals];
-  return "0x" + SELECTOR + words.map((w) => BigInt(w).toString(16).padStart(64, "0")).join("");
-}
-// The public endpoint of the test network is free, rate limited and best effort (Base's own
-// documentation), and the pilot met refusals from it (25 November 2026). Endpoints may also be
-// wrong or dishonest. So (review of app v0.17, N9):
-//   1. the primary endpoint RPC_URL is asked up to three times, a moment apart. If it says the
-//      proof is wrong, it is refused: a lying "no" can only turn a volunteer away;
-//   2. if it says the proof is right, at least one of the independent endpoints in RPC_FALLBACKS
-//      (comma-separated, distinct, other than RPC_URL) must say so too, and none may say no, so
-//      that the primary alone cannot make a forged proof pass;
-//   3. if the primary never answers, at least two of the independent endpoints must answer, and
-//      all that answer must agree.
-// Anything else (no answer, endpoints that disagree): 502, and the session is given back so that
-// the phone can send the same enrolment again (see /enrol).
-async function rpcAnswer(doFetch, url, data, env) {
-  try {
-    const r = await doFetch(url, { method: "POST", headers: { "content-type": "application/json" },
-      signal: typeof AbortSignal !== "undefined" && AbortSignal.timeout ? AbortSignal.timeout(8000) : undefined,
-      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "eth_call", params: [{ to: env.DOC_VERIFIER, data }, "latest"] }) });
-    if (r.ok === false) return null;
-    const j = await r.json();
-    if (j.error || typeof j.result !== "string" || !/^0x[0-9a-fA-F]{64}$/.test(j.result)) return null;   // one 32-byte word
-    return BigInt(j.result);
-  } catch (e) { return null; }
-}
-/** The independent endpoints: listed once each, and never the primary. */
-function fallbacks(env) {
-  const primary = String(env.RPC_URL || "").trim().toLowerCase();
-  return [...new Set(String(env.RPC_FALLBACKS || "").split(",").map((u) => u.trim()).filter(Boolean))]
-    .filter((u) => u.toLowerCase() !== primary);
-}
-async function verifyOnChain(env, deps, data) {
-  const doFetch = deps.fetch || fetch;
-  const sleep = deps.sleep || ((ms) => new Promise((ok) => setTimeout(ok, ms)));
-  let primary = null;
-  for (const wait of [0, 500, 1500]) {
-    if (wait) await sleep(wait);
-    primary = await rpcAnswer(doFetch, env.RPC_URL, data, env);
-    if (primary !== null) break;
-  }
-  if (primary !== null && primary !== 1n) return false;   // "no" from the primary: refused
-  const answers = (await Promise.all(fallbacks(env).map((u) => rpcAnswer(doFetch, u, data, env)))).filter((v) => v !== null);
-  if (answers.some((v) => v !== answers[0])) refuse(502, "the test network's endpoints disagree; try again later");
-  if (primary === 1n) {
-    if (answers.length >= 1) {
-      if (answers[0] === 1n) return true;
-      refuse(502, "the test network's endpoints disagree; try again later");
-    }
-    refuse(502, "the test network could not be checked by a second endpoint; try again");
-  }
-  if (answers.length >= 2) return answers[0] === 1n;
-  refuse(502, "the test network did not answer; try again");
-}
-
 async function info(env, deps) {
   const pub = getCore(deps).call("public", { secrets: secrets(env) });
   const db = env.DB;
   return { service: "Proof of One pilot enrolment service (TEST)", K: pub.K, A: pub.A, keyLeaf: pub.keyLeaf, epoch: String(env.EPOCH ?? "0"),
-    dscRoot: await currentRoot(env, deps), signers: await signerCount(env), docVerifier: env.DOC_VERIFIER || null,
+    dscRoot: await currentRoot(env, deps), signers: await signerCount(env), docVerifier: env.DOC_VERIFIER || null, minApp: MIN_APP,
     evaluations: await counter(db, "evaluations"), enrolments: await counter(db, "enrolments"), keySet: keySet(env, pub.keyLeaf) };
 }
 
@@ -194,6 +134,8 @@ async function liveSession(env, id, now) {
 
 async function evaluate(env, deps, body, now) {
   const s = await liveSession(env, body?.session, now);
+  // An app older than v0.19 sends no name key's point (review of v0.19, A7)
+  if (isPoint(body.pB) && isPoint(body.dB) && body.nB === undefined) refuse(426, "update the app: this service needs version 0.19 or later", { minApp: MIN_APP });
   if (!isPoint(body.pB) || !isPoint(body.dB) || !isPoint(body.nB)) refuse(400, "blinded points expected (pB, dB, nB)");
   // one evaluation per session (Decision #53): claim the session before answering
   const claim = await env.DB.prepare("UPDATE sessions SET state = 1, pB = ?2, dB = ?3, nB = ?4 WHERE id = ?1 AND state = 0")
@@ -219,6 +161,7 @@ async function enrol(env, deps, body, now) {
   const ps = body.publicSignals;
   if (!Array.isArray(ps) || ps.length !== SIGNALS.length || !ps.every(isField)) refuse(400, `${SIGNALS.length} public signals expected`);
   const v = Object.fromEntries(SIGNALS.map((n, i) => [n, ps[i]]));
+  if (!s.nB || !s.nZ) refuse(410, "this session was started before the name key; start again"); // review of v0.19, A7
   const pB = JSON.parse(s.pB), dB = JSON.parse(s.dB), pZ = JSON.parse(s.pZ), dZ = JSON.parse(s.dZ), nB = JSON.parse(s.nB), nZ = JSON.parse(s.nZ);
   const same = [[v.challenge, s.challenge], [v.pB0, pB[0]], [v.pB1, pB[1]], [v.dB0, dB[0]], [v.dB1, dB[1]], [v.pZ0, pZ[0]], [v.pZ1, pZ[1]], [v.dZ0, dZ[0]], [v.dZ1, dZ[1]],
     [v.nB0, nB[0]], [v.nB1, nB[1]], [v.nZ0, nZ[0]], [v.nZ1, nZ[1]], [v.issuer, String(s.issuer)]];
@@ -226,22 +169,18 @@ async function enrol(env, deps, body, now) {
   if (Math.abs(Number(v.today) - dayNumber(now)) > 1) refuse(403, "the proof's date is not today");
   if (v.currentYear !== String(new Date((Number(v.today) - 25567) * 86400000).getUTCFullYear())) refuse(403, "the proof's year is not the year of its date");
   const extra = String(env.DSC_ROOTS || "").split(",").map((x) => x.trim()).filter(Boolean);
-  const known = extra.includes(v.dscRoot) || (await env.DB.prepare("SELECT 1 AS ok FROM roots WHERE root = ?1").bind(v.dscRoot).first());
-  if (!known) refuse(403, "the document's signer is not in the tree of checked signers");
+  const rootKnown = extra.includes(v.dscRoot) || (await env.DB.prepare("SELECT 1 AS ok FROM roots WHERE root = ?1").bind(v.dscRoot).first());
+  if (!rootKnown) refuse(403, "the document's signer is not in the tree of checked signers");
   const rule = rules(env).get(Number(v.issuer));
   if (!rule || v.path !== rule.path || v.pnSrc !== rule.pnSrc || v.pnTag !== rule.pnTag) refuse(403, "the proof does not follow the issuing state's rule");
   // one attempt per session
   const claim = await env.DB.prepare("UPDATE sessions SET state = 2 WHERE id = ?1 AND state = 1").bind(s.id).run();
   if (claim.meta.changes !== 1) refuse(409, "this session has already been used; start again");
-  let verified;
-  try { verified = await verifyOnChain(env, deps, verifyCalldata(body.proof, ps)); }
-  catch (e) {
-    // The network could not be asked: the session is given back, so that the same enrolment can
-    // be sent again without a new session (review of app v0.17, N9).
-    if (e instanceof Refusal && e.status === 502)
-      await env.DB.prepare("UPDATE sessions SET state = 1 WHERE id = ?1 AND state = 2").bind(s.id).run();
-    throw e;
-  }
+  // π_doc is checked here, with its verifying key (review of v0.19, A1): its public signals,
+  // among them the three keyed fingerprints, are no longer sent to outside RPC providers.
+  let verified = false;
+  try { verified = getCore(deps).call("verifyGroth16", { vk: deps.docVkey, proof: body.proof, publicSignals: ps }) === true; }
+  catch (e) { verified = false; }
   if (!verified) refuse(403, "the enrolment proof does not verify");
   // the credential first (pure), then the reservation, which is the commitment point
   const cred = getCore(deps).call("sign", { secrets: secrets(env), fp: v.personKey, attrs: [v.birthDay, v.sexCode, v.natCode, v.expMonth, "0", "0", "0", "0", "0"], // notBefore 0: the pilot issues first identities only (Decision #62)
@@ -249,7 +188,20 @@ async function enrol(env, deps, body, now) {
   // Matching order (Decision #83): the document key, always; the person key whenever both sides
   // have one (UNIQUE); the name key only against members without a person key, since two
   // different person keys are two different people even with the same name and birth date.
-  // One statement, so that two enrolments cannot both pass (Decision #43, point 2).
+  // The known person and the known document are looked up first (review of v0.19, A3), so that
+  // a restore is never refused for a namesake and a known document is reported as such.
+  const known = async () => {
+    const p = await env.DB.prepare("SELECT backup FROM members WHERE fp = ?1").bind(v.personKey).first();
+    if (p) {
+      // A member enrolled before Decision #83 gets the name key just proven (review of v0.19, A2).
+      await env.DB.prepare("UPDATE members SET fn = ?2 WHERE fp = ?1 AND fn IS NULL").bind(v.personKey, v.nameKey).run();
+      await count(env.DB, "refused:known-person");
+      refuse(409, "this person is already enrolled", { alreadyEnrolled: true, backup: p.backup || null });
+    }
+    if (await env.DB.prepare("SELECT 1 AS ok FROM members WHERE fd = ?1").bind(v.documentKey).first()) refuse(409, "this document is already enrolled");
+  };
+  await known();
+  // Then one guarded statement, so that two enrolments cannot both pass (Decision #43, point 2).
   let ins;
   try {
     ins = await env.DB.prepare("INSERT INTO members (fp, fd, fn, issuer, path, created) SELECT ?1, ?2, ?3, ?4, ?5, ?6 " +
@@ -258,13 +210,9 @@ async function enrol(env, deps, body, now) {
   } catch (e) {
     const m = String(e.message || e);
     if (!m.includes("UNIQUE")) throw e;
-    // The same person (Decision #59): the proof just verified shows this phone holds the
-    // document's signed data, so it gets the member's encrypted backup, if one was kept.
-    const known = await env.DB.prepare("SELECT backup FROM members WHERE fp = ?1").bind(v.personKey).first();
-    if (known) {
-      await count(env.DB, "refused:known-person");
-      refuse(409, "this person is already enrolled", { alreadyEnrolled: true, backup: known.backup || null });
-    }
+    // A concurrent enrolment of the same person or document won the race: answered as above
+    // (Decision #59: the same person gets the member's encrypted backup, if one was kept).
+    await known();
     refuse(409, "this document is already enrolled");
   }
   if (ins.meta.changes !== 1) {
