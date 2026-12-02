@@ -18,10 +18,14 @@ The Worker then computes the keyed fingerprints and applies the rules of Decisio
 - Local verification fetches the circuits' verification keys and manifest from ZKPassport (`circuits2.zkpassport.id`), the registry's state through an Ethereum endpoint, and the prover's public reference string from Aztec. The keys asked for name the circuits, and so the document's signature algorithm. ZKPassport's app already fetched the same circuits to make the proofs. Serving them from the function was considered and deferred: bundling only the pilot's circuits in this public repository would show the pilot's algorithms, and bundling all of them is about 400 MB.
 - The function runs the code of this repository's `main`, built by Vercel. Unlike an enclave, nothing proves to a member which code ran.
 
+## How the function file is made
+
+`api/verify.js` is **generated**: `node scripts/bundle.mjs` bundles `src/handler.cjs`, `src/verify.js`, `src/policy.js` and ZKPassport's SDK into one CommonJS file with a pinned esbuild. Vercel's Node runtime cannot `require()` the SDK's ES-module dependencies, and the SDK's own ES-module build does not load in Node, so the function cannot use the SDK as installed. Only Aztec's `bb.js`, which holds the native prover, stays outside the bundle. CI rebuilds the file and fails if it differs from the committed one, so what Vercel runs is what the sources say. Review the sources, not the generated file.
+
 ## Tests
 
 - `npm test` (CI, `.github/workflows/zkp-verifier.yml`): the function's own checks, with the SDK stood in.
-- `node test/real.local.mjs <capture.json>`: a real proof set captured with `reference/iphone-zkpassport-test/capture.html`. Proofs are never committed. On 2 December 2026, with the founder's capture: verified in 2.1 s; a changed query and another scope are refused.
+- `node --no-experimental-require-module test/real.local.mjs <capture.json>`: a real proof set captured with `reference/iphone-zkpassport-test/capture.html`, checked by the built file itself. Proofs are never committed. On 2 December 2026, with the founder's capture: verified in 2.1 s; a changed query and another scope are refused. Again with the built file, in the set of files Vercel packs (traced with `@vercel/nft`, 140 MB) and with `require()` of ES modules turned off as on Vercel: verified in 3.0 s, the same refusals.
 
 ## Setting it up (once, by the founder)
 
