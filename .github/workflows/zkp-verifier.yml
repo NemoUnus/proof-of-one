@@ -1,0 +1,40 @@
+# SPDX-License-Identifier: Apache-2.0
+# The interim iPhone path's proof verifier (reference/zkp-verifier, Decision #84): rebuilds the
+# function file api/verify.js from its source with the pinned esbuild and fails if it differs from
+# the committed one, then runs the function's own checks, with ZKPassport's SDK stood in. Real proofs are not published, so they are checked only by hand
+# (test/real.local.mjs). Vercel deploys the function from the repository.
+name: iPhone path verifier
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "reference/zkp-verifier/**"
+      - ".github/workflows/zkp-verifier.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: reference/zkp-verifier
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Dependencies, as locked
+        run: npm ci --ignore-scripts
+      - name: The function file is built from the source
+        run: |
+          node scripts/bundle.mjs
+          git diff --exit-code -- api/verify.js
+          sha256sum api/verify.js
+      - name: The verifier's checks
+        run: node --test --test-reporter=tap test/verify.test.mjs
+      - name: The built file loads as Vercel's runtime loads it
+        run: node --no-experimental-require-module -e "require('./api/verify.js')"
