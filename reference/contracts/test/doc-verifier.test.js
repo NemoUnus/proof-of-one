@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // π_doc's verifier contract (DocVerifier, generated from the TEST-ONLY suite-2 key by
 // ../enrol-service/scripts/gen-doc-verifier.cjs) with a real proof of a SYNTHETIC passport,
-// called exactly as the enrolment service calls it (eth_call with its own calldata).
+// called by eth_call. Since v0.19.1 (review of v0.19, A1) the enrolment service checks π_doc in
+// its own core with the same key; this contract stays a public reference.
 "use strict";
 const test = require("node:test");
 const assert = require("node:assert/strict");
@@ -13,8 +14,15 @@ const { ethers } = require("ethers");
 const art = (n) => JSON.parse(fs.readFileSync(path.join(__dirname, "..", "build", n + ".json"), "utf8"));
 const ex = require("../../enrol-service/keys/doc_s2_proof_example.json");
 
+// verifyProof(uint256[2],uint256[2][2],uint256[2],uint256[29]); snarkjs gives G2 as [c0, c1],
+// the precompile takes [c1, c0]
+function verifyCalldata(proof, signals) {
+  const { pi_a: a, pi_b: b, pi_c: c } = proof;
+  const words = [a[0], a[1], b[0][1], b[0][0], b[1][1], b[1][0], c[0], c[1], ...signals];
+  return "0x54b8a146" + words.map((w) => BigInt(w).toString(16).padStart(64, "0")).join("");
+}
+
 test("DocVerifier accepts the synthetic π_doc and refuses changed signals or proofs", async () => {
-  const { verifyCalldata } = await import("../../enrol-service/src/service.js");
   const provider = new ethers.BrowserProvider(ganache.provider({ logging: { quiet: true } }));
   const signer = await provider.getSigner();
   const a = art("DocVerifier");
