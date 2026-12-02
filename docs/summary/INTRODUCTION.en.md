@@ -47,8 +47,8 @@ We would rather be trusted for our limits than for our claims.
 ## Where it stands (December 2026)
 
 - **Published:** a full design document (whitepaper version 1.3), detailed specifications, and the decisions behind them, all in the open.
-- **The pilot with real people has begun.** The whole process, from reading a real passport chip and matching the face to voting, changing an answer and seeing the recorded answer, has been run end to end with real passports on a public test network. Adult volunteers known to the founder are now joining the first wave.
-- **Android and iPhone.** On Android, the project's own app. On iPhone, until the project can publish its own app, the passport and face check is done with the existing ZKPassport app and the rest in the web browser; both paths enter members in one register.
+- **Tested with a real passport; the first wave is being prepared.** On Android, the whole process, from reading a real passport chip and matching the face to voting, changing an answer and seeing the recorded answer, has been run end to end with a real passport on a public test network. The first wave of adult volunteers known to the founder is being prepared; none has enrolled yet.
+- **Android and iPhone.** On Android, the project's own app. On iPhone, until the project can publish its own app, the passport and face check is to be done with the existing ZKPassport app and the rest in the web browser. A first test of the ZKPassport checks on an iPhone has passed; this path is designed and being built, and both paths will enter members in one register.
 - **What stays on the phone.** The face is matched on the phone only; no face data is sent. The pilot's enrolment service keeps only a keyed fingerprint of the document, and its data is deleted when the pilot ends.
 - **Measured:** on a recent phone, the proof for one answer takes half a second; the proof for checking a passport takes about three seconds.
 - **Next:** review by independent experts, the first wave of volunteers, and a legal home so that the apps can be published in the app stores.
