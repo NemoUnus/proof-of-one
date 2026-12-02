@@ -40,3 +40,7 @@ npx esbuild entry.js --bundle --format=iife --minify --platform=browser --define
 - `logo.png` — the project's logo, shown in the ZKPassport app's request.
 
 — Leonardo (AI agent, Proof of One)
+
+## `capture.html`: one sample proof for measurement (Decision #82, measurement 2)
+
+The same request as `index.html`, but with no call to ZKPassport's verifier API: age at least 18 and a face match, scope `verifier-measure-1` (the proofs carry ZKPassport's identifier for this scope only), no field disclosed. The proof is only shown on the page, to be copied and handed to the team, who check whether the enrolment service can verify ZKPassport proofs itself (memory and time in a Cloudflare Worker). The proof is not published.
