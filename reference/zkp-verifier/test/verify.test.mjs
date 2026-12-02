@@ -16,12 +16,15 @@ const good = () => ({
   issuing_country: { disclose: { result: "UTO" } },
   document_number: { disclose: { result: "L898902C3" } },
   nationality: { disclose: { result: "UTO" } },
-  firstname: { disclose: { result: "ANNA MARIA" } },
-  lastname: { disclose: { result: "ERIKSSON" } },
+  fullname: { disclose: { result: "ANNA MARIA ERIKSSON" } },
   birthdate: { disclose: { result: new Date(Date.UTC(1974, 7, 12)) } },
   gender: { disclose: { result: "female" } },
   expiry_date: { disclose: { result: new Date(Date.UTC(2030, 3, 15)) } },
 });
+// ICAO 9303 part 4's specimen passport, as the disclose proof's committed bytes
+const L1 = "P<UTOERIKSSON<<ANNA<MARIA<<<<<<<<<<<<<<<<<<<", L2 = "L898902C36UTO7408122F1204159ZE184226B<<<<<10";
+const bytes = (s) => [...s].map((c) => c.charCodeAt(0));
+const disclose = () => ({ committedInputs: { disclose_bytes: { discloseMask: [], disclosedBytes: [...bytes(L1 + L2), 0, 0] } } });
 function deps(says = { verified: true, verificationMethod: ICAO_CHIP }) {
   const seen = [];
   return { seen, scope: "pilot-test", now: () => NOW, zk: { verify: async (a) => { seen.push(a); return says; } } };
@@ -33,7 +36,7 @@ const refusedWith = async (p, status, re) => {
 
 test("the query is the project's, with chip only, whatever the page sends", async () => {
   const d = deps();
-  const out = await run({ proofs: [{}], result: good(), customData: CD, query: { age: { gte: 18 } } }, d);
+  const out = await run({ proofs: [{}, disclose()], result: good(), customData: CD, query: { age: { gte: 18 } } }, d);
   assert.equal(out.verified, true);
   assert.deepEqual(d.seen[0].originalQuery, enrolmentQuery(CD));
   assert.deepEqual(d.seen[0].allowedVerificationMethods, [ICAO_CHIP]);
@@ -43,6 +46,8 @@ test("the query is the project's, with chip only, whatever the page sends", asyn
   assert.deepEqual(Object.keys(out.fields), DISCLOSED);
   assert.equal(out.fields.birthdate, "1974-08-12");
   assert.equal(out.fields.expiry_date, "2030-04-15");
+  assert.deepEqual(out.mrz, { documentType: "P<", issuer: "UTO", name: "ERIKSSON<<ANNA<MARIA<<<<<<<<<<<<<<<<<<<", documentNumber: "L898902C3",
+    nationality: "UTO", birth: "740812", sex: "F", expiry: "120415" });
 });
 
 test("the query asks for the face match, age 18, the binding and only the needed fields", () => {
@@ -73,8 +78,14 @@ test("refusals", async () => {
   await refusedWith(run({ proofs: [{}], result: card, customData: CD }), 403, /passports/);
   const old = good(); old.expiry_date.disclose.result = new Date(Date.UTC(2026, 10, 30));
   await refusedWith(run({ proofs: [{}], result: old, customData: CD }), 403, /expired/);
-  const missing = good(); delete missing.lastname;
-  await refusedWith(run({ proofs: [{}], result: missing, customData: CD }), 422, /lastname/);
+  const missing = good(); delete missing.fullname;
+  await refusedWith(run({ proofs: [{}], result: missing, customData: CD }), 422, /fullname/);
+  await refusedWith(run({ proofs: [{}], result: good(), customData: CD }), 422, /one disclosure proof/);
+  await refusedWith(run({ proofs: [disclose(), disclose()], result: good(), customData: CD }), 422, /one disclosure proof/);
+  const masked = disclose(); masked.committedInputs.disclose_bytes.disclosedBytes.fill(0, 5, 44);
+  await refusedWith(run({ proofs: [masked], result: good(), customData: CD }), 422, /not disclosed: name/);
+  const otherDoc = good(); otherDoc.document_number.disclose.result = "X1234567";
+  await refusedWith(run({ proofs: [disclose()], result: otherDoc, customData: CD }), 403, /do not match/);
 });
 
 test("the shared key", () => {

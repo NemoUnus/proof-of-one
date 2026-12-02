@@ -9,7 +9,9 @@ export const ICAO_CHIP = 100;
 
 // Fields the enrolment service needs to compute the document key, the name key and the
 // credential's attributes (two-enrolment-paths-v0.1 §4.1, step 5). Nothing else is disclosed.
-export const DISCLOSED = ["document_type", "issuing_country", "document_number", "nationality", "firstname", "lastname", "birthdate", "gender", "expiry_date"];
+// "fullname" discloses the whole name field of the MRZ (39 characters); "firstname" would
+// disclose only the first given name. The service rebuilds the name key from these exact bytes.
+export const DISCLOSED = ["document_type", "issuing_country", "document_number", "nationality", "fullname", "birthdate", "gender", "expiry_date"];
 
 // The query, in the SDK's form, for one enrolment session. `customData` binds the proofs to
 // the identity commitment and the session's challenge (H(commitment, challenge), §4.1 step 3).

@@ -110898,7 +110898,7 @@ var ICAO_CHIP, DISCLOSED;
 var init_policy = __esm({
   "src/policy.js"() {
     ICAO_CHIP = 100;
-    DISCLOSED = ["document_type", "issuing_country", "document_number", "nationality", "firstname", "lastname", "birthdate", "gender", "expiry_date"];
+    DISCLOSED = ["document_type", "issuing_country", "document_number", "nationality", "fullname", "birthdate", "gender", "expiry_date"];
   }
 });
 
@@ -110906,6 +110906,7 @@ var init_policy = __esm({
 var verify_exports = {};
 __export(verify_exports, {
   Refusal: () => Refusal,
+  mrzOf: () => mrzOf,
   sameKey: () => sameKey,
   verifyEnrolment: () => verifyEnrolment
 });
@@ -110947,7 +110948,29 @@ async function verifyEnrolment(body, deps) {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(fields2[f])) refuse(422, `bad date: ${f}`);
   }
   if (fields2.expiry_date < new Date(deps.now()).toISOString().slice(0, 10)) refuse(403, "the passport has expired");
-  return { verified: true, fields: fields2 };
+  const mrz = mrzOf(proofs);
+  if (mrz.documentNumber.replace(/<+$/, "") !== fields2.document_number) refuse(403, "the disclosed fields do not match the proof");
+  return { verified: true, fields: fields2, mrz };
+}
+function mrzOf(proofs) {
+  const found = proofs.map((p) => p?.committedInputs?.disclose_bytes).filter(Boolean);
+  if (found.length !== 1) refuse(422, "one disclosure proof expected");
+  const b = found[0].disclosedBytes;
+  if (!Array.isArray(b) || b.length < 88 || !b.every((x) => Number.isInteger(x) && x >= 0 && x < 256)) refuse(422, "bad disclosed bytes");
+  const s = (a, z) => String.fromCharCode(...b.slice(a, z));
+  const mrz = {
+    documentType: s(0, 2),
+    issuer: s(2, 5),
+    name: s(5, 44),
+    documentNumber: s(44, 53),
+    nationality: s(54, 57),
+    birth: s(57, 63),
+    sex: s(64, 65),
+    expiry: s(65, 71)
+  };
+  for (const [k, v] of Object.entries(mrz)) if (!/^[A-Z0-9<]+$/.test(v)) refuse(422, `field not disclosed: ${k}`);
+  if (mrz.documentType[0] !== "P") refuse(403, "only passports are accepted");
+  return mrz;
 }
 function sameKey(a, b) {
   if (typeof a !== "string" || typeof b !== "string" || b.length < 32) return false;

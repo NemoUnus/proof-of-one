@@ -46,7 +46,29 @@ export async function verifyEnrolment(body, deps) {
   if (fields.document_type !== "passport") refuse(403, "only passports are accepted");
   for (const f of ["birthdate", "expiry_date"]) { fields[f] = day(fields[f]); if (!/^\d{4}-\d{2}-\d{2}$/.test(fields[f])) refuse(422, `bad date: ${f}`); }
   if (fields.expiry_date < new Date(deps.now()).toISOString().slice(0, 10)) refuse(403, "the passport has expired");
-  return { verified: true, fields };
+  const mrz = mrzOf(proofs);
+  // the parsed result and the committed bytes must tell the same story
+  if (mrz.documentNumber.replace(/<+$/, "") !== fields.document_number) refuse(403, "the disclosed fields do not match the proof");
+  return { verified: true, fields, mrz };
+}
+
+// The MRZ characters the proofs disclosed, exactly as on the chip: the disclose proof's committed
+// bytes (bound to the proof; the SDK checks them), laid out as the passport's two MRZ lines
+// (TD3: 44 + 44 characters; utils' DisclosedData.fromDisclosedBytes). Undisclosed bytes are 0.
+// The enrolment service hashes these, as the Android path hashes the same bytes of DG1.
+export function mrzOf(proofs) {
+  const found = proofs.map((p) => p?.committedInputs?.disclose_bytes).filter(Boolean);
+  if (found.length !== 1) refuse(422, "one disclosure proof expected");
+  const b = found[0].disclosedBytes;
+  if (!Array.isArray(b) || b.length < 88 || !b.every((x) => Number.isInteger(x) && x >= 0 && x < 256)) refuse(422, "bad disclosed bytes");
+  const s = (a, z) => String.fromCharCode(...b.slice(a, z));
+  const mrz = {
+    documentType: s(0, 2), issuer: s(2, 5), name: s(5, 44),
+    documentNumber: s(44, 53), nationality: s(54, 57), birth: s(57, 63), sex: s(64, 65), expiry: s(65, 71),
+  };
+  for (const [k, v] of Object.entries(mrz)) if (!/^[A-Z0-9<]+$/.test(v)) refuse(422, `field not disclosed: ${k}`);
+  if (mrz.documentType[0] !== "P") refuse(403, "only passports are accepted");
+  return mrz;
 }
 
 // Constant-time comparison of the shared key between the enrolment service and this function.
