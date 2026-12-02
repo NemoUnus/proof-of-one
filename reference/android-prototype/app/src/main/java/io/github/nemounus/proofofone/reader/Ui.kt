@@ -189,6 +189,46 @@ object Ui {
         box.addView(e, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(ctx, 4) })
         return box to e
     }
+    /**
+     * A date chosen from a calendar (founder's proposal, 2 December 2026), not typed as YYMMDD.
+     * The chosen date is shown in the app's language, always in the Gregorian calendar as printed
+     * in the passport, and kept as the six digits YYMMDD the chip's access key needs: read it with
+     * [yymmdd]. [first] is the date the calendar opens on; [min] and [max] bound the choice.
+     */
+    fun dateField(ctx: Context, label: String, hint: String, first: java.time.LocalDate,
+                  min: java.time.LocalDate, max: java.time.LocalDate): Pair<LinearLayout, TextView> {
+        val p = c(ctx)
+        val box = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL; setPadding(0, dp(ctx, 8), 0, 0) }
+        box.addView(TextView(ctx).apply { text = label; textSize = 14f; typeface = font(ctx, true); setTextColor(p.muted) })
+        val v = TextView(ctx).apply {
+            this.hint = hint; textSize = 18f; typeface = font(ctx); setTextColor(p.text); setHintTextColor(p.muted)
+            background = rounded(p.surface, dp(ctx, 12).toFloat(), dp(ctx, 1), p.line)
+            setPadding(dp(ctx, 14), dp(ctx, 12), dp(ctx, 14), dp(ctx, 12))
+            minHeight = dp(ctx, 52); gravity = Gravity.CENTER_VERTICAL
+            isClickable = true; isFocusable = true
+            importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO
+        }
+        val zone = java.time.ZoneOffset.UTC
+        v.setOnClickListener {
+            val d = (v.tag as? java.time.LocalDate) ?: first
+            android.app.DatePickerDialog(ctx, { _, y, m, day ->
+                val chosen = java.time.LocalDate.of(y, m + 1, day)
+                v.tag = chosen
+                v.text = chosen.format(java.time.format.DateTimeFormatter.ofLocalizedDate(java.time.format.FormatStyle.LONG)
+                    .withLocale(java.util.Locale.forLanguageTag(L10n.lang)))
+            }, d.year, d.monthValue - 1, d.dayOfMonth).apply {
+                datePicker.minDate = min.atStartOfDay(zone).toInstant().toEpochMilli()
+                datePicker.maxDate = max.atStartOfDay(zone).toInstant().toEpochMilli()
+                datePicker.firstDayOfWeek = java.util.Calendar.MONDAY
+            }.show()
+        }
+        box.addView(v, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(ctx, 4) })
+        return box to v
+    }
+    /** The date chosen in a [dateField] as YYMMDD, or "" if none was chosen. */
+    fun yymmdd(v: TextView?): String = (v?.tag as? java.time.LocalDate)?.let {
+        "%02d%02d%02d".format(java.util.Locale.ROOT, it.year % 100, it.monthValue, it.dayOfMonth)
+    } ?: ""
     fun check(ctx: Context, s: String, on: (Boolean) -> Unit) = CheckBox(ctx).apply {
         val p = c(ctx)
         text = s; textSize = 16f; typeface = font(ctx); setTextColor(p.text); buttonTintList = ColorStateList.valueOf(p.primary)

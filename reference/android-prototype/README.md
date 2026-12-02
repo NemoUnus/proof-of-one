@@ -48,6 +48,10 @@ The secrets and the credential stay in the app's private storage (`member.json`,
 - **What it is not.** A check made on the phone can be bypassed by a modified app, and it does not detect a printed photo or a screen held to the camera. In the pilot it stops honest mistakes (someone else's passport picked up at home) and gives the measurements; the design's defences (the attested enclave's face comparison, Decision #33) are not in the pilot.
 - **Translated.** The face check's texts are in the six languages. The technical test tools (face check test, enrolment proof test, ballot proof benchmark) stay in English and are folded under **▸ Test tools (English)** on the first screen, so that volunteers do not meet them.
 
+### v0.19.2: dates chosen from a calendar
+
+On the founder's proposal, the date of birth and the date of expiry are no longer typed as six digits (YYMMDD, the form of the passport's machine-readable zone). Each is chosen from a calendar and shown in the app's language, in the Gregorian calendar as printed in the passport; the app turns it into YYMMDD for the chip's access key. The birth-date calendar opens on 1985 and ends today; the expiry calendar opens on today and covers 15 years each way. Nothing else changes.
+
 ### v0.19.1: fixes from the independent review of v0.19
 
 A separate AI agent of the project, which did not write v0.19, reviewed it adversarially and statically (`docs/reviews/app-v0.19-independent-review.md`): one high finding (A1), three medium, and smaller ones. Fixed in this version and in the enrolment service:

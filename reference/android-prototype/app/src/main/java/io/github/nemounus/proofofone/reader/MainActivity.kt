@@ -55,8 +55,8 @@ class MainActivity : Activity(), NfcAdapter.ReaderCallback {
     private var status: TextView? = null
     private var report: TextView? = null
     private var docNo: EditText? = null
-    private var birth: EditText? = null
-    private var expiry: EditText? = null
+    private var birth: TextView? = null
+    private var expiry: TextView? = null
     private var pw: EditText? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -193,9 +193,13 @@ class MainActivity : Activity(), NfcAdapter.ReaderCallback {
         val pg = Ui.page(this, t("st1Title"), 1) { menu() }
         pg.content.addView(Ui.body(this, t("intro")))
         val (b1, e1) = Ui.field(this, t("docNo"), t("docNoHint"))
-        val (b2, e2) = Ui.field(this, t("birth"), t("dateHint"), digits = true)
-        val (b3, e3) = Ui.field(this, t("expiry"), t("dateHint"), digits = true)
-        for (e in listOf(e1, e2, e3)) e.textDirection = View.TEXT_DIRECTION_LTR   // typed left to right in every language
+        // both dates from a calendar, not typed as YYMMDD (founder's proposal, 2 December 2026)
+        val today = java.time.LocalDate.now()
+        val (b2, e2) = Ui.dateField(this, t("birth"), t("dateHint"), first = java.time.LocalDate.of(1985, 1, 1),
+            min = today.minusYears(110), max = today)
+        val (b3, e3) = Ui.dateField(this, t("expiry"), t("dateHint"), first = today,
+            min = today.minusYears(15), max = today.plusYears(15))
+        e1.textDirection = View.TEXT_DIRECTION_LTR   // typed left to right in every language
         pg.content.addView(b1); pg.content.addView(b2); pg.content.addView(b3)
         docNo = e1; birth = e2; expiry = e3
         val st = Ui.status(this); status = st; pg.content.addView(st)
@@ -209,8 +213,8 @@ class MainActivity : Activity(), NfcAdapter.ReaderCallback {
 
     private fun arm() {
         val d = docNo?.text.toString().trim().uppercase().replace(" ", "")
-        val b = birth?.text.toString().trim()
-        val e = expiry?.text.toString().trim()
+        val b = Ui.yymmdd(birth)
+        val e = Ui.yymmdd(expiry)
         if (d.isEmpty() || b.length != 6 || e.length != 6) { status?.let { Ui.say(it, t("checkValues"), 2) }; return }
         key = BACKey(d, b, e)
         show(P.CHIP)
