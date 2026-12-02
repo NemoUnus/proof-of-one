@@ -7,7 +7,7 @@
     "api/verify.js": {
       "maxDuration": 60,
       "memory": 2048,
-      "includeFiles": "node_modules/{@aztec,@aztec-foundation}/bb.js/{dest,build/amd64-linux}/**"
+      "includeFiles": "node_modules/{@aztec/bb.js/dest,@aztec/bb.js/build/amd64-linux,@aztec-foundation/bb.js/dest,@aztec-foundation/bb.js/build/amd64-linux,i18n-iso-countries/langs}/**"
     }
   },
   "ignoreCommand": "git diff HEAD^ HEAD --quiet -- ."

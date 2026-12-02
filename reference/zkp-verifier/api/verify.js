@@ -3,19 +3,19 @@
 // Environment: VERIFIER_KEY (shared with the enrolment service, at least 32 characters),
 // ZKP_DOMAIN and ZKP_SCOPE (the page's domain and the pilot's scope).
 // Nothing in the request is written or logged. TEST ONLY.
+// CommonJS (api/package.json), with plain require() and import() of fixed names, so that Vercel's file tracer
+// packs the SDK with the function; the SDK's ESM build does not load in Node.
+"use strict";
 process.env.HOME = "/tmp";               // the prover's reference string is cached here
 process.env.CRS_PATH = "/tmp/.bb-crs";
-import { createRequire } from "node:module";
-import { verifyEnrolment, sameKey, Refusal } from "../src/verify.js";
-
-const { ZKPassport } = createRequire(import.meta.url)("@zkpassport/sdk");
+const { ZKPassport } = require("@zkpassport/sdk");
+const lib = import("../src/verify.js");
 let zk;
 
-export const config = { maxDuration: 60 };
-
-export default async function handler(req, res) {
+module.exports = async function handler(req, res) {
   res.setHeader("cache-control", "no-store");
   if (req.method !== "POST") return res.status(405).json({ error: "POST only" });
+  const { verifyEnrolment, sameKey, Refusal } = await lib;
   if (!sameKey(req.headers["x-verifier-key"], process.env.VERIFIER_KEY)) return res.status(401).json({ error: "not allowed" });
   const quiet = { log: console.log, info: console.info, debug: console.debug, warn: console.warn };
   console.log = console.info = console.debug = console.warn = () => {};   // the SDK may print what it checks
@@ -29,4 +29,5 @@ export default async function handler(req, res) {
   } finally {
     Object.assign(console, quiet);
   }
-}
+};
+module.exports.config = { maxDuration: 60 };
