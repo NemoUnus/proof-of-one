@@ -264,6 +264,6 @@ Prepared by `plan11.js` (`web/plan11.json`). π_doc now proves a third keyed fin
 
 | Step | What | Planned address |
 |---|---|---|
-| 1 | Deploy DocVerifier (with the name key; TEST-ONLY key of app v0.19) | `0xCaCD109AcF4346e2D0364D2473e84fB27C74Ea35` (if the deployer's nonce is 30) |
+| 1 | Deploy DocVerifier (with the name key; TEST-ONLY key of app v0.19) | `0x5DcBFaA0111d75047AACa970bbb429e2e6fD396d` (the deployer had sent 27 transactions) |
 
-The planned address assumes that the deployer has sent 30 transactions. If the plan page says otherwise, it stops before sending anything; the plan is then made again with the right number (`node plan11.js web/plan10.json <nonce>`). The earlier DocVerifier stays deployed as `DocVerifierV1` and is no longer used. After the step: the enrolment service's `DOC_VERIFIER` is set to the new address, its D1 tables are changed with `reference/enrol-service/scripts/migrate-83.sql`, and the service of this update is deployed. Members enrolled before keep their memberships; their name key is empty. Not yet sent.
+The planned address assumes that the deployer has sent 27 transactions (read by the plan page on 2 December 2026). If the plan page says otherwise, it stops before sending anything; the plan is then made again with the right number (`node plan11.js web/plan10.json <nonce>`). The earlier DocVerifier stays deployed as `DocVerifierV1` and is no longer used. After the step: the enrolment service's `DOC_VERIFIER` is set to the new address, its D1 tables are changed with `reference/enrol-service/scripts/migrate-83.sql`, and the service of this update is deployed. Members enrolled before keep their memberships; their name key is empty. Not yet sent.
