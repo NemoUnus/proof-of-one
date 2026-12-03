@@ -48,7 +48,10 @@
       forgetSure: "Remove the membership from this browser? It can be restored with your passport and password.", error: "Something went wrong: ",
       regWait: (n) => "Registration on the public ledger: in about " + n + " min, while this page is open.", regBusy: "Registering on the public ledger (making the proof in this browser, then up to a minute)…",
       regDone: "Registered on the public ledger.", regTime: (s) => " The proof took " + s + " s.", regLater: "Registration will be tried again in two minutes", regFail: "Registration failed; it will be tried again in two minutes",
-      polls: "Polls", back: "Back", loading: "Reading the polls from the public ledger…", noPolls: "No polls yet.",
+      polls: "Polls", back: "Back",
+      catProject: "About the project", catProjectDesc: "Your view of this app and the pilot", catSocial: "Social", catSocialDesc: "Everyday life and habits",
+      catRegional: "Where you live", catRegionalDesc: "Local topics, without naming any place", catAgenda: "Topics of the next polls", catAgendaDesc: "Choose what the next polls will ask about",
+      catActive: (n) => n + " open", catEmpty: "There are no polls in this group yet.", loading: "Reading the polls from the public ledger…", noPolls: "No polls yet.",
       gOpen: "Open, not answered yet", gAnswered: "Answered, still open (you can change your answer)", gDone: "Finished",
       closes: (d) => "Closes " + d, closed: (d) => "Closed " + d, notOpen: (d) => "Opens " + d,
       unverified: "The poll's text could not be checked against the ledger, so it is not shown.",
@@ -84,7 +87,10 @@
       forgetSure: "عضویت از این مرورگر حذف شود؟ با پاسپورت و رمز بازیابی می‌شود.", error: "خطایی پیش آمد: ",
       regWait: (n) => "ثبت روی دفتر کل عمومی: حدود " + n + " دقیقه‌ی دیگر، تا وقتی این صفحه باز است.", regBusy: "در حال ثبت روی دفتر کل عمومی (ساختن اثبات در همین مرورگر، سپس تا یک دقیقه)…",
       regDone: "روی دفتر کل عمومی ثبت شد.", regTime: (s) => " ساختن اثبات " + s + " ثانیه طول کشید.", regLater: "ثبت دو دقیقه‌ی دیگر دوباره امتحان می‌شود", regFail: "ثبت ناموفق بود؛ دو دقیقه‌ی دیگر دوباره امتحان می‌شود",
-      polls: "نظرسنجی‌ها", back: "بازگشت", loading: "خواندن نظرسنجی‌ها از دفتر کل عمومی…", noPolls: "هنوز نظرسنجی‌ای نیست.",
+      polls: "نظرسنجی‌ها", back: "بازگشت",
+      catProject: "درباره‌ی پروژه", catProjectDesc: "نظر شما درباره‌ی همین برنامه و آزمایش", catSocial: "اجتماعی", catSocialDesc: "زندگی روزمره و عادت‌ها",
+      catRegional: "جایی که زندگی می‌کنید", catRegionalDesc: "موضوع‌های محلی، بدون نام بردن از جایی", catAgenda: "انتخاب موضوع نظرسنجی‌های آینده", catAgendaDesc: "انتخاب کنید نظرسنجی‌های بعدی درباره‌ی چه باشند",
+      catActive: (n) => n + " فعال", catEmpty: "هنوز نظرسنجی‌ای در این گروه نیست.", loading: "خواندن نظرسنجی‌ها از دفتر کل عمومی…", noPolls: "هنوز نظرسنجی‌ای نیست.",
       gOpen: "باز، هنوز پاسخ نداده‌اید", gAnswered: "پاسخ داده‌اید، هنوز باز (می‌توانید پاسخ را عوض کنید)", gDone: "پایان‌یافته",
       closes: (d) => "پایان: " + d, closed: (d) => "بسته شد: " + d, notOpen: (d) => "شروع: " + d,
       unverified: "متن این نظرسنجی با دفتر کل تطبیق داده نشد، پس نشان داده نمی‌شود.",
@@ -407,34 +413,60 @@
   const when = (sec) => { const d = new Date(Number(sec) * 1000), z = (n) => String(n).padStart(2, "0");
     return "\u2066" + d.getFullYear() + "-" + z(d.getMonth() + 1) + "-" + z(d.getDate()) + " " + z(d.getHours()) + ":" + z(d.getMinutes()) + "\u2069"; };
 
-  async function showPolls() {
+  // Two screens, as PollsActivity.kt: the categories (with the number of open polls), then one
+  // category's polls in three groups. The category is part of each poll's verified text.
+  const CATS = [["project", "catProject", "catProjectDesc"], ["social", "catSocial", "catSocialDesc"],
+    ["regional", "catRegional", "catRegionalDesc"], ["agenda", "catAgenda", "catAgendaDesc"]];
+  let pollItems = null, curCat = null;
+  async function loadPolls() {
+    const o = open_;
+    const r = await relayGet("/polls");
+    if (String(r.polls).toLowerCase() !== POLLS.toLowerCase()) throw new Error("the relay serves another polls contract than this page's");
+    const items = [], now = Date.now() / 1000;
+    for (const e of r.entries || []) {
+      const p = await chainPoll(e.pollId);
+      if (p.state === "None" || PoOBallot.keccakText(e.textJson || "") !== p.metadataHash) continue;   // not the poll's text: not listed
+      const full = JSON.parse(e.textJson), txt = textOf(full);
+      const nf = PoOBallot.nullifier(p.pollId, o.m.member.s);
+      const answered = (await slot(p.pollId, nf)).count > 0;
+      items.push({ p, category: full.category || "project", question: txt.question, answered,
+        open: p.state === "Open" && now < Number(p.closeTime) });   // as PollsActivity: not yet open counts as open
+    }
+    return items;
+  }
+  function row(title, sub, extra, onclick) {
+    const b = document.createElement("button"); b.className = "row";
+    const q = document.createElement("div"); q.textContent = title;
+    if (extra) { const x = document.createElement("span"); x.className = "badge"; x.textContent = extra; q.appendChild(x); }
+    const d = document.createElement("div"); d.className = "note"; d.textContent = sub;
+    b.append(q, d); b.onclick = onclick; return b;
+  }
+  async function showPolls(cat, reload) {
     const o = open_; if (!o) return;
-    show("s-polls"); $("plist").innerHTML = ""; say(t("loading"));
+    curCat = cat || null;
+    show("s-polls"); $("plist").innerHTML = "";
+    $("ptitle").textContent = curCat ? t(CATS.find((c) => c[0] === curCat)[1]) : t("polls");
     if (!o.m.registered) return say(t("notRegistered"), "no");
     try {
-      const r = await relayGet("/polls");
-      if (String(r.polls).toLowerCase() !== POLLS.toLowerCase()) throw new Error("the relay serves another polls contract than this page's");
-      const items = [], now = Date.now() / 1000;
-      for (const e of r.entries || []) {
-        const p = await chainPoll(e.pollId);
-        if (p.state === "None" || PoOBallot.keccakText(e.textJson || "") !== p.metadataHash) continue;   // not the poll's text: not listed
-        const txt = textOf(JSON.parse(e.textJson));
-        const nf = PoOBallot.nullifier(p.pollId, o.m.member.s);
-        const answered = (await slot(p.pollId, nf)).count > 0;
-        items.push({ p, question: txt.question, answered, open: p.state === "Open" && now < Number(p.closeTime) });   // as PollsActivity: not yet open counts as open
-      }
+      if (!pollItems || reload !== false) { say(t("loading")); pollItems = await loadPolls(); }
       say("");
-      if (!items.length) return say(t("noPolls"));
+      const now = Date.now() / 1000;
+      if (!curCat) {
+        for (const [code, title, desc] of CATS) {
+          const n = pollItems.filter((i) => i.category === code && i.open).length;
+          $("plist").appendChild(row(t(title), t(desc), n ? t("catActive", n) : null, () => showPolls(code, false)));
+        }
+        return;
+      }
+      const items = pollItems.filter((i) => i.category === curCat);
+      if (!items.length) return say(t("catEmpty"));
       const groups = [["gOpen", items.filter((i) => i.open && !i.answered)], ["gAnswered", items.filter((i) => i.open && i.answered)], ["gDone", items.filter((i) => !i.open)]];
       for (const [g, list] of groups) {
         if (!list.length) continue;
         const h = document.createElement("h3"); h.textContent = t(g); $("plist").appendChild(h);
         for (const i of list) {
-          const b = document.createElement("button"); b.className = "row";
-          const q = document.createElement("div"); q.textContent = i.question;
-          const d = document.createElement("div"); d.className = "note";
-          d.textContent = i.open ? t("closes", when(i.p.closeTime)) : Number(i.p.openTime) > now ? t("notOpen", when(i.p.openTime)) : t("closed", when(i.p.closeTime));
-          b.append(q, d); b.onclick = () => showPoll(i.p.pollId); $("plist").appendChild(b);
+          const sub = i.open ? (Number(i.p.openTime) > now ? t("notOpen", when(i.p.openTime)) : t("closes", when(i.p.closeTime))) : t("closed", when(i.p.closeTime));
+          $("plist").appendChild(row(i.question, sub, null, () => showPoll(i.p.pollId)));
         }
       }
     } catch (e) { say(t("error") + (e.message || e), "no"); }
@@ -584,9 +616,9 @@
     $("lang").onclick = () => { lang = lang === "fa" ? "en" : "fa"; texts(); };
     $("go").onclick = enrol;
     $("unlock").onclick = openHere;
-    $("pollsBtn").onclick = showPolls;
-    $("pback").onclick = () => { if (open_) { show("s-done"); say(""); } };
-    $("pback2").onclick = showPolls;
+    $("pollsBtn").onclick = () => showPolls(null, true);
+    $("pback").onclick = () => { if (curCat) showPolls(null, false); else if (open_) { show("s-done"); say(""); } };
+    $("pback2").onclick = () => showPolls(curCat, true);   // again after answering, so that the groups are current
     $("psend").onclick = cast;
     $("forget").onclick = () => { if (confirm(t("forgetSure"))) { localStorage.removeItem(STORE); show("s-start"); } };
     show(localStorage.getItem(STORE) ? "s-here" : "s-start");
