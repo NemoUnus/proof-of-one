@@ -134,6 +134,13 @@ object Ui {
     fun say(v: TextView, s: String, kind: Int = 0) {
         val p = c(v.context)
         v.text = s; v.setTextColor(when (kind) { 1 -> p.good; 2 -> p.bad; else -> p.text })
+        // A message must be seen: close the keyboard, which otherwise covers the bottom of the
+        // screen where messages appear, and bring the message into view (founder, 3 December 2026).
+        if (s.isNotEmpty()) {
+            v.context.getSystemService(android.view.inputmethod.InputMethodManager::class.java)?.hideSoftInputFromWindow(v.windowToken, 0)
+            v.rootView?.findFocus()?.clearFocus()
+            v.post { v.requestRectangleOnScreen(android.graphics.Rect(0, 0, v.width, v.height), false) }
+        }
     }
     private fun rounded(color: Int, r: Float, stroke: Int = 0, strokeColor: Int = 0) = GradientDrawable().apply {
         setColor(color); cornerRadius = r; if (stroke > 0) setStroke(stroke, strokeColor)
@@ -230,7 +237,7 @@ object Ui {
     }
     /**
      * A date chosen from a calendar (founder's proposal, 2 December 2026), not typed as YYMMDD.
-     * The chosen date is shown in the app's language, always in the Gregorian calendar as printed
+     * The chosen date is shown in digits, day first (dd.MM.yyyy), in the Gregorian calendar as printed
      * in the passport, and kept as the six digits YYMMDD the chip's access key needs: read it with
      * [yymmdd]. [first] is the date the calendar opens on; [min] and [max] bound the choice.
      */
@@ -244,6 +251,7 @@ object Ui {
             background = rounded(p.surface, dp(ctx, 12).toFloat(), dp(ctx, 1), p.line)
             setPadding(dp(ctx, 14), dp(ctx, 12), dp(ctx, 14), dp(ctx, 12))
             minHeight = dp(ctx, 52); gravity = Gravity.CENTER_VERTICAL
+            textDirection = View.TEXT_DIRECTION_LTR
             isClickable = true; isFocusable = true
             importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO
         }
@@ -253,8 +261,9 @@ object Ui {
             android.app.DatePickerDialog(ctx, { _, y, m, day ->
                 val chosen = java.time.LocalDate.of(y, m + 1, day)
                 v.tag = chosen
-                v.text = chosen.format(java.time.format.DateTimeFormatter.ofLocalizedDate(java.time.format.FormatStyle.LONG)
-                    .withLocale(java.util.Locale.forLanguageTag(L10n.lang)))
+                // in digits, day first as in the passport, Gregorian, in every language (founder,
+                // 3 December 2026: month names are harder to match with the passport)
+                v.text = chosen.format(java.time.format.DateTimeFormatter.ofPattern("dd.MM.yyyy", java.util.Locale.ROOT))
             }, d.year, d.monthValue - 1, d.dayOfMonth).apply {
                 datePicker.minDate = min.atStartOfDay(zone).toInstant().toEpochMilli()
                 datePicker.maxDate = max.atStartOfDay(zone).toInstant().toEpochMilli()

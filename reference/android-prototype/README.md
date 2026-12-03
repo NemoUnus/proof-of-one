@@ -48,6 +48,10 @@ The secrets and the credential stay in the app's private storage (`member.json`,
 - **What it is not.** A check made on the phone can be bypassed by a modified app, and it does not detect a printed photo or a screen held to the camera. In the pilot it stops honest mistakes (someone else's passport picked up at home) and gives the measurements; the design's defences (the attested enclave's face comparison, Decision #33) are not in the pilot.
 - **Translated.** The face check's texts are in the six languages. The technical test tools (face check test, enrolment proof test, ballot proof benchmark) stay in English and are folded under **▸ Test tools (English)** on the first screen, so that volunteers do not meet them.
 
+### v0.20.1: dates in digits; messages not hidden by the keyboard
+
+On the founder's test of v0.20: a chosen date is shown in digits, day first, as in the passport (for example 12.04.1985), not with the month's name, which may be harder to match for people whose own calendar is not Gregorian; and every message on a screen closes the keyboard and scrolls into view, since the keyboard covered the lower part of the screen where messages appear.
+
 ### v0.20: one membership on both paths, and the membership card
 
 - **Two locks on the backup (Decision #85).** The backup is kept twice: under the password and the person key's OPRF value, as before, and under the password and the **document key's** OPRF value, which the interim iPhone path can also compute. So a member restores the same membership with the same passport and password on either path. A membership restored with the first lock gets the second one added in the same session. The member number and the wave are inside the backup. Restoring across paths works until the passport is renewed.
