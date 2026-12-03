@@ -58,7 +58,7 @@
       recordedAs: (o) => "Your recorded answer: " + o + " (shown on this phone only)", recNone: "You have not answered yet.",
       recForeign: "A ballot is recorded for this membership, but it was not made with this membership's secret, so it cannot be changed here.",
       choose: "Choose an answer first.", same: "That is already your recorded answer.", send: "Send my answer", change: "Change my answer",
-      proving: "Making the proof in this browser (a few seconds)…", sending: "Sending through the relay…", confirming: "Waiting for the public ledger (up to a minute)…",
+      vProving: "Making the proof in this browser (a few seconds)…", sending: "Sending through the relay…", confirming: "Waiting for the public ledger (up to a minute)…",
       voted: "Recorded on the public ledger; it opens to the answer you chose.", notYet: "Sent, but not in a block yet. Open the poll again in a minute.",
       differs: "The recorded ballot does not open to your answer.", late: "This membership was issued after the poll opened.", notEligible: "This poll's rules do not include this membership.",
       notRegistered: "Your membership is not registered on the public ledger yet; keep this page open for a few minutes.",
@@ -97,7 +97,7 @@
       recordedAs: (o) => "پاسخ ثبت‌شده‌ی شما: " + o + " (فقط روی همین گوشی دیده می‌شود)", recNone: "هنوز پاسخ نداده‌اید.",
       recForeign: "برای این عضویت پاسخی ثبت شده، ولی با رمز این عضویت ساخته نشده است؛ پس این‌جا قابل تغییر نیست.",
       choose: "اول یک پاسخ انتخاب کنید.", same: "این همان پاسخ ثبت‌شده‌ی شماست.", send: "فرستادن پاسخ", change: "تغییر پاسخ",
-      proving: "ساختن اثبات در همین مرورگر (چند ثانیه)…", sending: "فرستادن از طریق سرویس واسطه…", confirming: "منتظر دفتر کل عمومی (تا یک دقیقه)…",
+      vProving: "ساختن اثبات در همین مرورگر (چند ثانیه)…", sending: "فرستادن از طریق سرویس واسطه…", confirming: "منتظر دفتر کل عمومی (تا یک دقیقه)…",
       voted: "روی دفتر کل عمومی ثبت شد و به همان پاسخی باز می‌شود که انتخاب کردید.", notYet: "فرستاده شد، ولی هنوز در بلاک نیامده. یک دقیقه‌ی دیگر نظرسنجی را دوباره باز کنید.",
       differs: "پاسخ ثبت‌شده با انتخاب شما یکی نیست.", late: "این عضویت بعد از شروع این نظرسنجی صادر شده است.", notEligible: "قواعد این نظرسنجی شامل این عضویت نمی‌شود.",
       notRegistered: "عضویت شما هنوز روی دفتر کل عمومی ثبت نشده است؛ این صفحه را چند دقیقه باز نگه دارید.",
@@ -106,8 +106,14 @@
       counted: (o) => "پاسخ شما شمرده شد: " + o + " (فقط روی همین گوشی دیده می‌شود)", proofTime: (s) => " ساختن اثبات " + s + " ثانیه طول کشید.",
     },
   };
-  let lang = (new URLSearchParams(location.search).get("lang") || (navigator.language || "en")).startsWith("fa") ? "fa" : "en";
-  const t = (k, ...a) => { const v = T[lang][k]; return typeof v === "function" ? v(...a) : v; };
+  Object.assign(T, root_texts());
+  function root_texts() { return (typeof PoOTexts !== "undefined" && PoOTexts) || {}; }
+  // the app's eight languages (L10n.LANGS on Android); the choice is remembered in this browser
+  const LANGS = [["en", "English"], ["fa", "فارسی"], ["ar", "العربية"], ["fr", "Français"], ["es", "Español"], ["de", "Deutsch"], ["ru", "Русский"], ["zh", "中文"]];
+  const pick = (x) => { x = String(x || "").slice(0, 2).toLowerCase(); return LANGS.some((l) => l[0] === x) ? x : null; };
+  let saved = null; try { saved = localStorage.getItem("poo-lang"); } catch (e) { }
+  let lang = pick(new URLSearchParams(location.search).get("lang")) || pick(saved) || pick(navigator.language) || "en";
+  const t = (k, ...a) => { const v = (T[lang] && T[lang][k] !== undefined) ? T[lang][k] : T.en[k]; return typeof v === "function" ? v(...a) : v; };
 
   // ---- small helpers
   const $ = (id) => document.getElementById(id);
@@ -567,7 +573,7 @@
       const p = st.p, count = st.ballot.count;
       const rec = count > 0 ? PoOBallot.recorded({ member: m.member, poll: p, count, ballotHash: st.ballot.ballotHash }) : null;
       if (rec && rec.choice === null) throw new Error(t("recForeign"));
-      say(t("proving"));
+      say(t("vProving"));
       const idPath = PoOBallot.identityPath({ leaves: st.identity.leaves, leaf: m.registered.leaf, idRoot: st.identity.root });
       const rev = PoOBallot.revocation({ revoked: st.revocation.revoked, rn: m.credential.rn, revRoot: st.revocation.root });
       let built;
@@ -616,13 +622,15 @@
   }
 
   function texts() {
-    document.documentElement.lang = lang; document.documentElement.dir = lang === "fa" ? "rtl" : "ltr";
+    document.documentElement.lang = lang; document.documentElement.dir = lang === "fa" || lang === "ar" ? "rtl" : "ltr";
+    $("lang").value = lang;
     for (const e of document.querySelectorAll("[data-t]")) e.textContent = t(e.dataset.t);
     for (const e of document.querySelectorAll("[data-p]")) e.placeholder = t(e.dataset.p);
   }
   window.addEventListener("DOMContentLoaded", () => {
+    for (const [c, n] of LANGS) { const o = document.createElement("option"); o.value = c; o.textContent = n; $("lang").appendChild(o); }
     texts();
-    $("lang").onclick = () => { lang = lang === "fa" ? "en" : "fa"; texts(); };
+    $("lang").onchange = () => { lang = $("lang").value; try { localStorage.setItem("poo-lang", lang); } catch (e) { } texts(); if (open_ && !$("s-done").hidden) card(open_.m); };
     $("go").onclick = enrol;
     $("unlock").onclick = openHere;
     $("pollsBtn").onclick = () => showPolls(null, true);
