@@ -407,7 +407,16 @@
     const w = await ethCall(POLLS, PSEL.ballots + word(pollId) + word(nf));
     return { ballotHash: hexw(w[0]).slice(0, 56), count: Number(w[1]) };
   }
-  const relayGet = async (path) => { const r = await fetch(RELAY + path); const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || "the relay answered " + r.status); return j; };
+  // The relay reads the ledger through a public node, which sometimes fails for a moment
+  // (3 December 2026: "the relay could not reach the network"): a read is tried three times.
+  async function relayGet(path) {
+    for (let i = 0; ; i++) {
+      const r = await fetch(RELAY + path); const j = await r.json().catch(() => ({}));
+      if (r.ok) return j;
+      if (i >= 2 || r.status < 500) throw new Error((j.error || "the relay answered " + r.status) + " [" + path.split("?")[0] + "]");
+      await new Promise((ok) => setTimeout(ok, 3000 * (i + 1)));
+    }
+  }
   const textOf = (txt) => (txt ? txt[lang] || txt.en : null);
   // local time as yyyy-MM-dd HH:mm, as on Android
   const when = (sec) => { const d = new Date(Number(sec) * 1000), z = (n) => String(n).padStart(2, "0");
@@ -581,7 +590,7 @@
       say(t("sending"));
       const r = await fetch(RELAY + "/", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
       const j = await r.json().catch(() => ({}));
-      if (!r.ok) throw new Error(j.error || "the relay answered " + r.status);
+      if (!r.ok) throw new Error((j.error || "the relay answered " + r.status) + " [send]");
       say(t("confirming"));
       let mine = null;
       for (let i = 0; i < 20 && !mine; i++) {
