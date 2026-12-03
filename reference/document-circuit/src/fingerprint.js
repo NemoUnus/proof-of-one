@@ -220,10 +220,14 @@ async function init() {
   }
 
   // Decision #59: the member number and the backup seed, from the person key's x and W.
-  function memberSeeds(prep, Zp) {
+  // Decision #85: with the document key's answer Zd, also the seed of the backup's second lock,
+  // from the document key's x and W, which the service computes too on the interim iPhone path.
+  function memberSeeds(prep, Zp, Zd = null) {
     const { W } = finish(prep.person.x, prep.person.r, Zp);
     const numberSeed = H([DST_NUMBER, ...prep.person.x, ...W]), backupSeed = H([DST_BACKUP, ...prep.person.x, ...W]);
-    return { numberSeed, backupSeed, memberNumber: memberNumber(numberSeed) };
+    const out = { numberSeed, backupSeed, memberNumber: memberNumber(numberSeed) };
+    if (Zd) { const d = finish(prep.document.x, prep.document.r, Zd); out.docBackupSeed = H([DST_BACKUP, ...prep.document.x, ...d.W]); }
+    return out;
   }
 
   return { P, L, G, H, add, mul, valid, map, hashToCurve, prepare, complete, memberSeeds, dg13Field, fields, personValues, documentValues, nameValues, randomR, blind, evaluate,

@@ -24,10 +24,10 @@ const FPm = require("../src/fingerprint");
     prep.document.r = r; prep.document.B = FP.blind(prep.document.x, r); r += 2n;
     prep.name.r = r; prep.name.B = FP.blind(prep.name.x, r); r += 2n; // Decision #83
     const k = 777777777777777777777777n + BigInt(out.length);
-    const Zp = FP.evaluate(k, prep.person.B).Z;
-    const res = FP.complete(prep, Zp, FP.evaluate(k, prep.document.B).Z, FP.evaluate(k, prep.name.B).Z);
+    const Zp = FP.evaluate(k, prep.person.B).Z, Zd = FP.evaluate(k, prep.document.B).Z;
+    const res = FP.complete(prep, Zp, Zd, FP.evaluate(k, prep.name.B).Z);
     out.push(S({ name, dg1: dg1.toString("hex"), path: String(path), ...(rule ? { dg13: rule.dg13.toString("hex"), pnTag: rule.pnTag } : {}), pR: prep.person.r, dR: prep.document.r, nR: prep.name.r, k, input: res.input,
-      member: FP.memberSeeds(prep, Zp) }));
+      member: FP.memberSeeds(prep, Zp, Zd) }));
   }
   process.stdout.write(JSON.stringify(out, null, 1) + "\n");
   process.exit(0);
