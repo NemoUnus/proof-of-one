@@ -11,8 +11,8 @@ android {
         applicationId = "io.github.nemounus.proofofone.reader"
         minSdk = 26
         targetSdk = 35
-        versionCode = 29
-        versionName = "0.19.2"
+        versionCode = 30
+        versionName = "0.20"
         // The native prover is built for 64-bit ARM phones only (reference/native-prover).
         ndk { abiFilters += listOf("arm64-v8a") }
     }

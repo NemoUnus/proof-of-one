@@ -135,7 +135,7 @@ test("a member enrols once: credential verifies, fingerprints reserved, counts s
   assert.strictEqual(checks[0].publicSignals.length, 29);
   const rows = env.DB.sql.prepare("SELECT * FROM members").all();
   assert.strictEqual(rows.length, 1);
-  assert.deepStrictEqual(Object.keys(rows[0]).sort(), ["backup", "created", "fd", "fn", "fp", "issuer", "path"]);
+  assert.deepStrictEqual(Object.keys(rows[0]).sort(), ["backup", "backup2", "created", "fd", "fn", "fp", "issuer", "path"]);
   assert.strictEqual(rows[0].fp, p.out.personKey.toString());
   assert.strictEqual(rows[0].fn, p.out.nameKey.toString());
   const info = (await call("GET", "/info")).body;
@@ -348,7 +348,8 @@ test("a known document is reported as a known document, not as a namesake", asyn
   env.DB.sql.prepare("INSERT INTO members (fp, fd, fn, issuer, path, created) VALUES (NULL, ?, ?, 1, 2, 0)").run(p.out.documentKey.toString(), p.out.nameKey.toString());
   const r = await p.enrol();
   assert.strictEqual(r.status, 409, JSON.stringify(r.body));
-  assert.match(r.body.error, /document is already enrolled/);
+  // a member of the iPhone path: the same passport restores (Decision #85)
+  assert.strictEqual(r.body.alreadyEnrolled, true);
   assert.ok(!r.body.sameName);
 });
 
@@ -402,27 +403,64 @@ test("iPhone: enrols with the document key and name key Android computes; proofs
   assert.strictEqual(p.out.nameKey.toString(), row.fn);
   const e = await p.enrol();
   assert.strictEqual(e.status, 409);
-  assert.match(e.body.error, /document is already enrolled/);
-  // and the iPhone member's backup is kept by the document key
-  assert.strictEqual((await call("POST", "/backup", { session: r.session, backup: "v1.QUJDRA==" })).status, 200);
-  assert.strictEqual(env.DB.sql.prepare("SELECT backup FROM members").get().backup, "v1.QUJDRA==");
+  assert.strictEqual(e.body.alreadyEnrolled, true);   // restores with the second lock (Decision #85)
+  // and the iPhone member's backup is kept by the document key, as the second lock only
+  assert.strictEqual((await call("POST", "/backup", { session: r.session, backup: "v1.QUJDRA==" })).status, 400);
+  assert.strictEqual((await call("POST", "/backup", { session: r.session, backup2: "v1.QUJDRA==" })).status, 200);
+  assert.strictEqual(env.DB.sql.prepare("SELECT backup2 FROM members").get().backup2, "v1.QUJDRA==");
+  assert.strictEqual(r.body.wave, 1);
 });
 
-test("iPhone: the same passport again restores (backup and seeds); an Android member is sent to the app", async () => {
+test("one membership on both paths (Decision #85): restores across paths with the second lock", async () => {
+  // iPhone, then iPhone again: the second lock and the seeds
   const first = await iphone();
-  await call("POST", "/backup", { session: first.session, backup: "v1.QUJDRA==" });
+  await call("POST", "/backup", { session: first.session, backup2: "v1.SVBIT05F" });
   const again = await iphone();
   assert.strictEqual(again.status, 409);
   assert.strictEqual(again.body.alreadyEnrolled, true);
-  assert.strictEqual(again.body.backup, "v1.QUJDRA==");
+  assert.strictEqual(again.body.backup2, "v1.SVBIT05F");
   assert.strictEqual(again.body.backupSeed, first.body.backupSeed);
   assert.strictEqual(again.body.numberSeed, first.body.numberSeed);
+  // the same passport on Android: answered with the second lock, which the phone opens with
+  // its own document-key value
+  const a = await (await phone(A)).enrol();
+  assert.strictEqual(a.status, 409);
+  assert.strictEqual(a.body.alreadyEnrolled, true);
+  assert.strictEqual(a.body.backup, null);
+  assert.strictEqual(a.body.backup2, "v1.SVBIT05F");
+  // Android first, with both locks; then iPhone restores with the second
   env.DB = fakeD1();
-  assert.strictEqual((await (await phone(A)).enrol()).status, 200);
+  const p = await phone(A);
+  assert.strictEqual((await p.enrol()).status, 200);
+  const b = await call("POST", "/backup", { session: p.session, backup: "v1.QU5EUk9JRA==", backup2: "v1.Qk9USA==" });
+  assert.deepStrictEqual(b.body.locks, ["backup", "backup2"]);
   const x = await iphone();
   assert.strictEqual(x.status, 409);
-  assert.strictEqual(x.body.enrolledOnAndroid, true);
-  assert.strictEqual(x.body.backup, undefined);
+  assert.strictEqual(x.body.alreadyEnrolled, true);
+  assert.strictEqual(x.body.backup2, "v1.Qk9USA==");
+  assert.ok(x.body.backupSeed);
+  // an Android member from before #85 (first lock only) is asked to open it on Android once,
+  // which may then add the second lock, never replace a lock
+  env.DB = fakeD1();
+  const old = await phone(A);
+  assert.strictEqual((await old.enrol()).status, 200);
+  await call("POST", "/backup", { session: old.session, backup: "v1.QU5EUk9JRA==" });
+  const y = await iphone();
+  assert.strictEqual(y.status, 409);
+  assert.strictEqual(y.body.enrolledOnAndroid, true);
+  const restore = await phone(A);
+  const rr = await restore.enrol();
+  assert.strictEqual(rr.body.backup, "v1.QU5EUk9JRA==");
+  assert.strictEqual(rr.body.backup2, null);
+  assert.strictEqual((await call("POST", "/backup", { session: restore.session, backup: "v1.WA==" })).status, 409);
+  assert.deepStrictEqual((await call("POST", "/backup", { session: restore.session, backup2: "v1.Qk9USA==" })).body.locks, ["backup2"]);
+  assert.strictEqual((await iphone()).body.backup2, "v1.Qk9USA==");
+});
+
+test("waves of 1,000 (Decision #86): the first thousand, then the second", async () => {
+  assert.strictEqual((await (await phone(A)).enrol()).body.wave, 1);
+  env.DB.sql.prepare("UPDATE counters SET n = 1000 WHERE name = 'enrolments'").run();
+  assert.strictEqual((await iphone({ ...A, given: "ROBIN", number: "Z11111111" })).body.wave, 2);
 });
 
 test("iPhone: the name key against every member, in both directions (Decision #83; review of v0.19, A4)", async () => {

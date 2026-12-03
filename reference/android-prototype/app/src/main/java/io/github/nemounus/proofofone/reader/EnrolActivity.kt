@@ -66,6 +66,10 @@ class EnrolActivity : Activity() {
     private var pendingBackup: String? = null
     private var pendingSeed: String? = null
     private var pendingNumber: String? = null
+    // Decision #85: after a restore with the first lock, the second lock to add (its seed, session)
+    private var pendingLock2: Pair<String, String>? = null
+    // Decision #86: what the membership card shows (attrs and wave of the member just enrolled or restored)
+    private var cardOf: JSONObject? = null
     private var restoreTries = 0
     // Wrong passwords when restoring from the backup: the wait is kept on disk by Profiles.restoreTry
     // (v0.18.1, review R2; v0.18 kept it in this screen only). From the third wrong password, a "forgot my
@@ -233,6 +237,13 @@ class EnrolActivity : Activity() {
         val c = Ui.c(this)
         pg.content.addView(Ui.symbol(this, if (good) "✓" else "!", if (good) c.good else c.accent))
         pg.content.addView(Ui.status(this).also { Ui.say(it, text, if (good) 0 else 2) })
+        // Decision #86: the membership card, only here and only for this member
+        cardOf?.takeIf { good }?.optJSONObject("attrs")?.let { a ->
+            try {
+                pg.content.addView(Ui.memberCard(this, a.getString("natCode").toLong(), a.getString("birthDay").toLong(), cardOf?.optInt("wave", 1)))
+                pg.content.addView(Ui.note(this, t("cardOnlyYou")))
+            } catch (x: Exception) { }
+        }
         if (!number.isNullOrEmpty()) {
             val card = Ui.card(this)
             card.addView(Ui.note(this, t("yourNumber")))
@@ -381,6 +392,16 @@ class EnrolActivity : Activity() {
         savedHere = true
         return null
     }
+    /**
+     * Decision #85: a membership restored with the first lock gets the second one, so that it can
+     * also be opened on the interim iPhone path. Best effort, once, in the same session; slow (Argon2).
+     */
+    private fun addLock2(plain: String, password: String): String? {
+        val (seed, session) = pendingLock2 ?: return null
+        pendingLock2 = null
+        return try { EnrolService().backup(session, null, Backup.seal(plain, password, seed)); "second lock of the backup added (Decision #85)" }
+        catch (x: Exception) { "second lock NOT added: ${x.message}" }
+    }
     /** The message after a restore: restored, or the face check added to the member already here. */
     private fun restoredText() = faceAddedTo?.let { t("faceAdded", it) } ?: t("restored")
 
@@ -460,6 +481,8 @@ class EnrolActivity : Activity() {
                     return@runOnUiThread
                 }
                 pendingBackup = null; pendingSeed = null
+                cardOf = JSONObject(plain)
+                thread { addLock2(plain, pw)?.let { l -> runOnUiThread { shareText += "\n" + l } } }
                 if (notKept != null) { shareText += "\nretry $restoreTries: backup opened; this membership is already on this phone"; done(notKept, false, null); return@runOnUiThread }
                 shareText += "\nretry $restoreTries: RESTORED with the password"
                 done(restoredText(), true, JSONObject(plain).optString("number"))
@@ -479,7 +502,7 @@ class EnrolActivity : Activity() {
         start?.let { Ui.enable(it, false) }
         busy(true)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        val log = mutableListOf("Proof of One pilot enrolment v0.18.1", "consent: information text v0.7 read and agreed",
+        val log = mutableListOf("Proof of One pilot enrolment v0.20", "consent: information text v0.7 read and agreed",
             "face check: passed on the phone (similarity %.1f, threshold %.2f, %d selfie%s); no face data sent".format(
                 java.util.Locale.ROOT, faceSim, FaceMatcher.THRESHOLD, faceTries, if (faceTries == 1) "" else "s"))
         fun step(s: String) = runOnUiThread { status?.let { Ui.say(it, s) } }
@@ -534,6 +557,8 @@ class EnrolActivity : Activity() {
                 if (mem.has("error")) error("member number: " + mem.getString("error"))
                 number = mem.getString("memberNumber")
                 val backupSeed = mem.getString("backupSeed")
+                // Decision #85: the second lock, from the document key's OPRF value
+                val docSeed = mem.optString("docBackupSeed").ifEmpty { null }
                 log += "fingerprints: the service's answers verified (DLEQ) under its published key"
                 // π_doc with the real tree path.
                 stage = "proof"; step(t("sProof"))
@@ -572,11 +597,21 @@ class EnrolActivity : Activity() {
                             }
                             return@thread
                         }
-                        log += "ALREADY ENROLLED: the service recognised this person" + if (b.isNull("backup")) " (no backup kept)" else " (encrypted backup returned)"
-                        val blob = if (b.isNull("backup")) null else b.getString("backup")
-                        val tr = blob?.let { bl -> Profiles.restoreTry(this@EnrolActivity, number ?: "") { Backup.open(bl, password, backupSeed) } }
+                        // Decision #85: the first lock (person key) when kept; otherwise the second lock
+                        // (document key), which a member of the iPhone path has
+                        val blob1 = if (b.isNull("backup")) null else b.optString("backup").ifEmpty { null }
+                        val blob2 = if (b.isNull("backup2")) null else b.optString("backup2").ifEmpty { null }
+                        val (blob, seed) = when {
+                            blob1 != null -> blob1 to backupSeed
+                            blob2 != null && docSeed != null -> blob2 to docSeed
+                            else -> null to backupSeed
+                        }
+                        pendingLock2 = if (blob1 != null && blob2 == null && docSeed != null) docSeed to ses.getString("session") else null
+                        log += "ALREADY ENROLLED: the service recognised this person" + when { blob == null -> " (no backup kept)"; blob == blob1 -> " (encrypted backup returned, first lock)"; else -> " (encrypted backup returned, second lock)" }
+                        val tr = blob?.let { bl -> Profiles.restoreTry(this@EnrolActivity, number ?: "") { Backup.open(bl, password, seed) } }
                         val plain = (tr as? Profiles.RestoreTry.Opened)?.plain
                         val notKept = plain?.let { saveMember(restored(it, today), password) }
+                        plain?.let { addLock2(it, password)?.let { l -> log += l }; cardOf = JSONObject(it) }
                         log += if (notKept != null) "backup opened; this membership is already on this phone" else if (plain != null) "RESTORED with the password; face template of the chip photo kept on this phone only" else if (tr is Profiles.RestoreTry.Wait) "backup not tried yet (wait after wrong passwords)" else if (blob != null) "backup not opened (password)" else "nothing to restore"
                         shareText = log.joinToString("\n")
                         runOnUiThread {
@@ -584,7 +619,7 @@ class EnrolActivity : Activity() {
                                 notKept != null -> done(notKept, false, null)
                                 plain != null -> done(t("already") + "\n\n" + restoredText(), true, number)
                                 blob != null -> {
-                                    pendingBackup = blob; pendingSeed = backupSeed; pendingNumber = number ?: ""
+                                    pendingBackup = blob; pendingSeed = seed; pendingNumber = number ?: ""
                                     val why = if (tr is Profiles.RestoreTry.Wait) waitText(tr.seconds) else t("wrongPw") + " " + t("restoreAsk")
                                     status?.let { Ui.say(it, t("already") + "\n\n" + why, 2) }
                                     start?.visibility = View.GONE; restore?.visibility = View.VISIBLE
@@ -610,14 +645,17 @@ class EnrolActivity : Activity() {
                     .put("credential", cred).put("msg", res.getString("msg"))
                     .put("serviceKeys", JSONObject().put("K", info.getJSONArray("K")).put("A", info.getJSONArray("A")).put("keyLeaf", info.getString("keyLeaf")))
                     .put("registerAfter", Registration.pickTime())
+                    .put("wave", res.optInt("wave", 1))   // Decision #86, kept in the backup
+                cardOf = saved
                 log += "ENROLLED: credential signed by the service"
                 log += "credential key equals the published key: ${if (cred.getJSONArray("A").toString() == info.getJSONArray("A").toString()) "yes" else "NO"}"
                 // The encrypted backup first, in the same session (#59), so that a failure to keep
                 // the membership on this phone cannot lose it for good (review N4).
                 stage = "backup"; step(t("sBackup"))
-                val backedUp = try { svc.backup(ses.getString("session"), Backup.seal(saved.toString(), password, backupSeed)); true }
-                    catch (x: Exception) { log += "backup NOT stored: ${x.message}"; false }
-                if (backedUp) log += "backup: stored, encrypted (Argon2id + AES-GCM)"
+                val backedUp = try {
+                    svc.backup(ses.getString("session"), Backup.seal(saved.toString(), password, backupSeed), docSeed?.let { Backup.seal(saved.toString(), password, it) }); true
+                } catch (x: Exception) { log += "backup NOT stored: ${x.message}"; false }
+                if (backedUp) log += "backup: stored, encrypted (Argon2id + AES-GCM), with two locks (Decision #85)"
                 stage = "save"
                 val notSaved = try { saveMember(saved.toString(), password) } catch (x: OutOfMemoryError) { "lowMemory" } catch (x: Throwable) { x.message ?: x.javaClass.simpleName }
                 if (notSaved != null) {

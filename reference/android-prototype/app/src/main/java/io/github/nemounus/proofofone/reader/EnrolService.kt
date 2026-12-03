@@ -47,7 +47,9 @@ class EnrolService(private val base: String = BASE) {
     fun state(pollId: String, nf: String?) = call("GET", "/state?poll=$pollId" + (nf?.let { "&nf=$it" } ?: ""))
     /** On the relay: a ballot. */
     fun vote(body: JSONObject) = call("POST", "/", body)
-    fun backup(session: String, blob: String) = call("POST", "/backup", JSONObject().put("session", session).put("backup", blob))
+    /** Decision #85: the backup's two locks; either may be null (a restore adds a missing second lock). */
+    fun backup(session: String, blob: String?, blob2: String? = null) = call("POST", "/backup",
+        JSONObject().put("session", session).apply { blob?.let { put("backup", it) }; blob2?.let { put("backup2", it) } })
     fun enrol(session: String, proof: JSONObject, publicSignals: Any) =
         call("POST", "/enrol", JSONObject().put("session", session).put("proof", proof).put("publicSignals", publicSignals))
 }

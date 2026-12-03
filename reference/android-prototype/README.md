@@ -48,6 +48,12 @@ The secrets and the credential stay in the app's private storage (`member.json`,
 - **What it is not.** A check made on the phone can be bypassed by a modified app, and it does not detect a printed photo or a screen held to the camera. In the pilot it stops honest mistakes (someone else's passport picked up at home) and gives the measurements; the design's defences (the attested enclave's face comparison, Decision #33) are not in the pilot.
 - **Translated.** The face check's texts are in the six languages. The technical test tools (face check test, enrolment proof test, ballot proof benchmark) stay in English and are folded under **▸ Test tools (English)** on the first screen, so that volunteers do not meet them.
 
+### v0.20: one membership on both paths, and the membership card
+
+- **Two locks on the backup (Decision #85).** The backup is kept twice: under the password and the person key's OPRF value, as before, and under the password and the **document key's** OPRF value, which the interim iPhone path can also compute. So a member restores the same membership with the same passport and password on either path. A membership restored with the first lock gets the second one added in the same session. The member number and the wave are inside the backup. Restoring across paths works until the passport is renewed.
+- **The membership card (Decision #86).** After an enrolment or a restore, the app shows the member a card: "verified human", nationality, an age band and the wave of 1,000. It is shown only here, cannot be shared, and the screen blocks screenshots. Members enrolled before v0.20 are in the first wave.
+- Needs the enrolment service of the same update and its database change (`scripts/migrate-85.sql`) first.
+
 ### v0.19.2: dates chosen from a calendar
 
 On the founder's proposal, the date of birth and the date of expiry are no longer typed as six digits (YYMMDD, the form of the passport's machine-readable zone). Each is chosen from a calendar and shown in the app's language, in the Gregorian calendar as printed in the passport; the app turns it into YYMMDD for the chip's access key. The birth-date calendar opens on 1985 and ends today; the expiry calendar opens on today and covers 15 years each way. Nothing else changes.

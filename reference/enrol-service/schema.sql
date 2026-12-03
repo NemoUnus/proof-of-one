@@ -21,7 +21,10 @@ CREATE TABLE IF NOT EXISTS members (
   issuer INTEGER NOT NULL,
   path INTEGER NOT NULL,
   created INTEGER NOT NULL,
-  backup TEXT                   -- the member's encrypted backup (Decision #59), opened only on the phone
+  backup TEXT,                  -- the member's encrypted backup (Decision #59), first lock: the
+                                -- password and the person key's OPRF value (Android only)
+  backup2 TEXT                  -- the same, second lock: the password and the document key's OPRF
+                                -- value, so that either path can open it (Decision #85)
 );
 CREATE INDEX IF NOT EXISTS members_fn ON members (fn);
 CREATE TABLE IF NOT EXISTS counters (

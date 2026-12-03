@@ -20,10 +20,14 @@
 //                              the MRZ characters they disclose; the service computes the same
 //                              document key and name key as π_doc does on Android, applies the
 //                              same rules in the same table, and signs the credential
-//   POST /backup {session, backup}
-//                              the member's encrypted backup, right after /enrol (#59); a
-//                              later enrolment of the same person, with a verified π_doc,
-//                              gets it back to restore the identity on a new phone
+//   POST /backup {session, backup?, backup2?}
+//                              the member's encrypted backup, right after /enrol (#59), with
+//                              two locks (Decision #85): `backup` opens with the password and
+//                              the person key's OPRF value (Android only), `backup2` with the
+//                              password and the document key's OPRF value (both paths). A later
+//                              enrolment of the same person or passport, with verified proofs,
+//                              gets them back to restore the identity on a new phone; a restore
+//                              may add a missing lock
 //
 // On the Android path it never receives the face, the MRZ, the document number, the personal
 // number or the name. On the interim iPhone path it receives the MRZ fields the proofs disclose
@@ -98,6 +102,12 @@ const getCore = (deps) => deps.core;
 
 async function count(db, name, by = 1) {
   await db.prepare("INSERT INTO counters (name, n) VALUES (?1, ?2) ON CONFLICT(name) DO UPDATE SET n = n + ?2").bind(name, by).run();
+}
+// Counts an enrolment and returns its wave of 1,000 (Decision #86): 1 for the first thousand
+// members, 2 for the second, and so on. Shown only to the member, in the app.
+async function enrolled(env) {
+  await count(env.DB, "enrolments");
+  return Math.floor(((await counter(env.DB, "enrolments")) - 1) / 1000) + 1;
 }
 async function counter(db, name) { return (await db.prepare("SELECT n FROM counters WHERE name = ?1").bind(name).first())?.n ?? 0; }
 
@@ -207,14 +217,19 @@ async function enrol(env, deps, body, now) {
   // The known person and the known document are looked up first (review of v0.19, A3), so that
   // a restore is never refused for a namesake and a known document is reported as such.
   const known = async () => {
-    const p = await env.DB.prepare("SELECT backup FROM members WHERE fp = ?1").bind(v.personKey).first();
+    const p = await env.DB.prepare("SELECT backup, backup2 FROM members WHERE fp = ?1").bind(v.personKey).first();
     if (p) {
       // A member enrolled before Decision #83 gets the name key just proven (review of v0.19, A2).
       await env.DB.prepare("UPDATE members SET fn = ?2 WHERE fp = ?1 AND fn IS NULL").bind(v.personKey, v.nameKey).run();
+      // the restoring phone may add the second lock (Decision #85) in this session
+      await env.DB.prepare("UPDATE sessions SET fp = ?2 WHERE id = ?1").bind(s.id, v.personKey).run();
       await count(env.DB, "refused:known-person");
-      refuse(409, "this person is already enrolled", { alreadyEnrolled: true, backup: p.backup || null });
+      refuse(409, "this person is already enrolled", { alreadyEnrolled: true, backup: p.backup || null, backup2: p.backup2 || null });
     }
-    if (await env.DB.prepare("SELECT 1 AS ok FROM members WHERE fd = ?1").bind(v.documentKey).first()) refuse(409, "this document is already enrolled");
+    const d = await env.DB.prepare("SELECT fp, backup2 FROM members WHERE fd = ?1").bind(v.documentKey).first();
+    // A member of the interim iPhone path restores on Android with the second lock (Decision #85).
+    if (d && d.fp === null) { await count(env.DB, "refused:known-document"); refuse(409, "this passport is already enrolled", { alreadyEnrolled: true, backup: null, backup2: d.backup2 || null }); }
+    if (d) refuse(409, "this document is already enrolled");
   };
   await known();
   // Then one guarded statement, so that two enrolments cannot both pass (Decision #43, point 2).
@@ -236,8 +251,7 @@ async function enrol(env, deps, body, now) {
     refuse(409, "a person with the same name, birth date, sex and nationality is already enrolled; if this is not you, contact the coordinator", { sameName: true });
   }
   await env.DB.prepare("UPDATE sessions SET fp = ?2 WHERE id = ?1").bind(s.id, v.personKey).run();
-  await count(env.DB, "enrolments");
-  return { credential: { rn: cred.rn, link: "0", epoch: String(env.EPOCH ?? "0"), A: cred.A, R8: cred.R8, S: cred.S }, msg: cred.msg };
+  return { credential: { rn: cred.rn, link: "0", epoch: String(env.EPOCH ?? "0"), A: cred.A, R8: cred.R8, S: cred.S }, msg: cred.msg, wave: await enrolled(env) };
 }
 
 // ---- the interim iPhone path (Decisions #81–#84; docs/specs/two-enrolment-paths-v0.1.md §4)
@@ -310,9 +324,12 @@ async function zkpEnrol(env, deps, body, now) {
   // Matching order (Decision #83), the iPhone side: no person key here, so the document key,
   // then the name key against every member (review of v0.19, A4).
   const known = async () => {
-    const d = await env.DB.prepare("SELECT fp, backup FROM members WHERE fd = ?1").bind(fd.F).first();
-    if (d && d.fp === null) { await count(env.DB, "refused:known-document"); refuse(409, "this passport is already enrolled", { alreadyEnrolled: true, backup: d.backup || null, ...seeds }); }
-    if (d) refuse(409, "this passport is enrolled with the Android app; restore it there", { enrolledOnAndroid: true });
+    const d = await env.DB.prepare("SELECT fp, backup2 FROM members WHERE fd = ?1").bind(fd.F).first();
+    // The same passport, enrolled on either path, restores with the second lock (Decision #85).
+    if (d && d.backup2) { await count(env.DB, "refused:known-document"); refuse(409, "this passport is already enrolled", { alreadyEnrolled: true, backup2: d.backup2, ...seeds }); }
+    // An Android member from before Decision #85 has no second lock until it restores once on Android.
+    if (d && d.fp !== null) refuse(409, "this passport is enrolled with the Android app; open it there once with the latest version, then it can be restored here too", { enrolledOnAndroid: true });
+    if (d) refuse(409, "this passport is already enrolled, without a backup", { alreadyEnrolled: true, backup2: null });
     if (await env.DB.prepare("SELECT 1 AS ok FROM members WHERE fn = ?1").bind(fn.F).first()) {
       await count(env.DB, "refused:same-name");
       refuse(409, "a person with the same name, birth date, sex and nationality is already enrolled; if this is not you, contact the coordinator", { sameName: true });
@@ -333,10 +350,9 @@ async function zkpEnrol(env, deps, body, now) {
   }
   if (ins.meta.changes !== 1) { await known(); refuse(409, "this passport could not be enrolled; start again"); }
   await env.DB.prepare("UPDATE sessions SET fp = ?2 WHERE id = ?1").bind(s.id, fd.F).run();
-  await count(env.DB, "enrolments");
   await count(env.DB, "enrolments:zkp");
   return { credential: { rn: cred.rn, link: "0", epoch: String(env.EPOCH ?? "0"), A: cred.A, R8: cred.R8, S: cred.S }, msg: cred.msg,
-    attrs: [f.birthDay, f.sexCode, f.natCode, f.expMonth].map(String), ...seeds };
+    attrs: [f.birthDay, f.sexCode, f.natCode, f.expMonth].map(String), ...seeds, wave: await enrolled(env) };
 }
 
 // Decision #59: right after enrolment, in the same session, the phone stores the member's
@@ -344,11 +360,20 @@ async function zkpEnrol(env, deps, body, now) {
 async function backup(env, deps, body, now) {
   const s = await liveSession(env, body?.session, now);
   if (s.state !== 2 || !s.fp) refuse(409, "enrol first");
-  if (!isBackup(body.backup)) refuse(400, "backup expected (v1., base64, at most 12,000 characters)");
-  // the session's key is the person key on Android, the document key on the iPhone path
-  const r = await env.DB.prepare("UPDATE members SET backup = ?2 WHERE (fp = ?1 OR (fp IS NULL AND fd = ?1)) AND backup IS NULL").bind(s.fp, body.backup).run();
-  if (r.meta.changes !== 1) refuse(409, "a backup is already kept for this member");
-  return { stored: true };
+  const locks = [["backup", body?.backup], ["backup2", body?.backup2]].filter(([, b]) => b !== undefined);
+  if (locks.length === 0 || !locks.every(([, b]) => isBackup(b))) refuse(400, "backup or backup2 expected (v1., base64, at most 12,000 characters)");
+  // The session's key is the person key on Android, the document key on the iPhone path. Each lock
+  // is kept once; a restore may add a lock that is missing (Decision #85), never replace one.
+  const m = await env.DB.prepare("SELECT fp, backup, backup2 FROM members WHERE fp = ?1 OR (fp IS NULL AND fd = ?1)").bind(s.fp).first();
+  if (!m) refuse(409, "enrol first");
+  if (body.backup !== undefined && m.fp === null) refuse(400, "the first lock needs the person key (Android)");
+  const stored = [];
+  for (const [col, b] of locks) {
+    const r = await env.DB.prepare(`UPDATE members SET ${col} = ?2 WHERE (fp = ?1 OR (fp IS NULL AND fd = ?1)) AND ${col} IS NULL`).bind(s.fp, b).run();
+    if (r.meta.changes === 1) stored.push(col);
+  }
+  if (stored.length === 0) refuse(409, "a backup is already kept for this member");
+  return { stored: true, locks: stored };
 }
 
 // ---- the tree of checked signers (design §5)

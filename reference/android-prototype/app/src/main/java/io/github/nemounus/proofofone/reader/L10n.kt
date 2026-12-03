@@ -731,6 +731,22 @@ object L10n {
             "Diese Version der App ist für den Dienst zu alt. Bitte installieren Sie die neueste Version und versuchen Sie es erneut.",
             "Эта версия приложения слишком старая для сервиса. Установите последнюю версию и попробуйте снова.",
             "此版本的应用对该服务来说过旧。请安装最新版本后重试。"),
+        // Decision #86: the membership card
+        "cardHuman" to listOf("Verified human", "انسان تأییدشده", "إنسان مُتحقَّق منه", "Humain vérifié", "Humano verificado", "Verifizierter Mensch", "Подтверждённый человек", "已验证的真人"),
+        "cardNat" to listOf("Nationality", "ملیت", "الجنسية", "Nationalité", "Nacionalidad", "Staatsangehörigkeit", "Гражданство", "国籍"),
+        "cardAge" to listOf("Age", "سن", "العمر", "Âge", "Edad", "Alter", "Возраст", "年龄"),
+        "cardWave" to listOf("Joined", "پیوستن", "الانضمام", "Arrivée", "Ingreso", "Beitritt", "Вступление", "加入"),
+        "cardWaveOf" to listOf("thousand no. %s", "هزار نفرِ %s", "الألف رقم %s", "millier n° %s", "millar n.º %s", "%s. Tausend", "%s-я тысяча", "第 %s 个千人"),
+        "cardAgeBand" to listOf("%d–%d", "%d تا %d", "%d إلى %d", "%d–%d", "%d–%d", "%d–%d", "%d–%d", "%d–%d"),
+        "cardOnlyYou" to listOf(
+            "Only you see this card, here in the app. It cannot be shared, and it never shows your member number.",
+            "این کارت را فقط خودتان، همین‌جا در برنامه، می‌بینید. قابل اشتراک‌گذاری نیست و شماره‌ی عضویت شما را هرگز نشان نمی‌دهد.",
+            "لا يرى هذه البطاقة أحد غيرك، هنا في التطبيق. لا يمكن مشاركتها، ولا تُظهر رقم عضويتك أبدًا.",
+            "Vous seul voyez cette carte, ici dans l'application. Elle ne peut pas être partagée et ne montre jamais votre numéro de membre.",
+            "Solo usted ve esta tarjeta, aquí en la aplicación. No se puede compartir y nunca muestra su número de miembro.",
+            "Nur Sie sehen diese Karte, hier in der App. Sie kann nicht geteilt werden und zeigt nie Ihre Mitgliedsnummer.",
+            "Эту карточку видите только вы, здесь, в приложении. Ею нельзя поделиться, и она никогда не показывает ваш номер участника.",
+            "只有您能在本应用中看到这张卡片。它无法分享，也从不显示您的成员编号。"),
         "notInPilot" to listOf(
             "Passports from this country are not part of the pilot yet.",
             "پاسپورت‌های این کشور هنوز در این آزمایش پذیرفته نمی‌شوند.",

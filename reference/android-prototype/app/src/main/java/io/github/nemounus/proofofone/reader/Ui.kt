@@ -160,6 +160,45 @@ object Ui {
     fun enable(b: Button, on: Boolean) { b.isEnabled = on; b.alpha = if (on) 1f else 0.4f }
 
     /** A card: a rounded surface for a group of related things. */
+    /**
+     * The membership card (Decision #86): shown only in the app, only to the member, after an
+     * enrolment or a restore. "Verified human", nationality, an age band and the wave of 1,000;
+     * never the member number or anything else. The screen blocks screenshots (FLAG_SECURE).
+     */
+    fun memberCard(ctx: Context, natCode: Long, birthDay: Long, wave: Int?): LinearLayout {
+        val teal = 0xFF1F7F84.toInt(); val deep = 0xFF0F4C5C.toInt(); val gold = 0xFFF5D08A.toInt()
+        val nat = String(charArrayOf(((natCode shr 16) and 0xFF).toInt().toChar(), ((natCode shr 8) and 0xFF).toInt().toChar(), (natCode and 0xFF).toInt().toChar()))
+        val country = java.util.Locale.getISOCountries().firstOrNull { java.util.Locale("", it).isO3Country == nat }
+            ?.let { java.util.Locale("", it).getDisplayCountry(java.util.Locale.forLanguageTag(L10n.lang)) } ?: nat
+        val born = java.time.LocalDate.of(1900, 1, 1).plusDays(birthDay)
+        val age = java.time.Period.between(born, java.time.LocalDate.now()).years
+        val band = L10n.t("cardAgeBand", age / 10 * 10, age / 10 * 10 + 9)
+        // "the first thousand, the second…" in Persian; a number elsewhere
+        val faOrd = listOf("اول", "دوم", "سوم", "چهارم", "پنجم", "ششم", "هفتم", "هشتم", "نهم", "دهم")
+        val waveText = wave?.let { if (L10n.lang == "fa" && it in 1..10) faOrd[it - 1] else if (L10n.lang == "fa") "${it}‌ام" else it.toString() }
+        fun line(label: String, value: String) = LinearLayout(ctx).apply {
+            orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(ctx, 6), 0, 0)
+            addView(TextView(ctx).apply { text = label; textSize = 13f; typeface = font(ctx); setTextColor(0xCCFFFFFF.toInt()) },
+                LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            addView(TextView(ctx).apply { text = value; textSize = 16f; typeface = font(ctx, true); setTextColor(0xFFFFFFFF.toInt()) })
+        }
+        return LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            background = GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(teal, deep)).apply { cornerRadius = dp(ctx, 18).toFloat() }
+            setPadding(dp(ctx, 20), dp(ctx, 18), dp(ctx, 20), dp(ctx, 20))
+            elevation = dp(ctx, 4).toFloat()
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(ctx, 12); bottomMargin = dp(ctx, 8) }
+            addView(LinearLayout(ctx).apply {
+                orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+                addView(android.widget.ImageView(ctx).apply { setImageResource(R.mipmap.ic_launcher) }, LinearLayout.LayoutParams(dp(ctx, 36), dp(ctx, 36)))
+                addView(TextView(ctx).apply { text = "Proof of One"; textSize = 15f; typeface = font(ctx, true); setTextColor(0xFFFFFFFF.toInt()); setPadding(dp(ctx, 10), 0, dp(ctx, 10), 0) })
+            })
+            addView(TextView(ctx).apply { text = L10n.t("cardHuman"); textSize = 24f; typeface = font(ctx, true); setTextColor(gold); setPadding(0, dp(ctx, 16), 0, dp(ctx, 8)) })
+            addView(line(L10n.t("cardNat"), country))
+            addView(line(L10n.t("cardAge"), band))
+            waveText?.let { addView(line(L10n.t("cardWave"), L10n.t("cardWaveOf", it))) }
+        }
+    }
     fun card(ctx: Context, tint: Boolean = false) = LinearLayout(ctx).apply {
         val p = c(ctx)
         orientation = LinearLayout.VERTICAL

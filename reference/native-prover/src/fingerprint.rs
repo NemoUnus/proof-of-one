@@ -252,7 +252,15 @@ pub fn member_seeds(prep: &serde_json::Value, answer: &serde_json::Value) -> Res
     let h = |tag: &str| crate::poseidon::hash(&[Fr::from_be_bytes_mod_order(tag.as_bytes()), x.0, x.1, w.0, w.1]);
     let number = h("PoO-member-number-v1")?;
     let backup = h("PoO-member-backup-v1")?;
-    Ok(serde_json::json!({ "numberSeed": dec(&number), "backupSeed": dec(&backup), "memberNumber": crate::member::member_number(&number) }))
+    // Decision #85: the backup's second lock, from the document key's x and W, which the service
+    // also computes on the interim iPhone path, so that either path can open it.
+    let xd = pt_of(&s["dX"])?;
+    let zd = pt_of(&answer["dZ"])?;
+    let rd = sc(s["dR"].as_str().ok_or("missing r")?)?;
+    let wd = mul(&zd, &rd.inverse().ok_or("r = 0")?);
+    let doc_backup = crate::poseidon::hash(&[Fr::from_be_bytes_mod_order(b"PoO-member-backup-v1"), xd.0, xd.1, wd.0, wd.1])?;
+    Ok(serde_json::json!({ "numberSeed": dec(&number), "backupSeed": dec(&backup), "memberNumber": crate::member::member_number(&number),
+                           "docBackupSeed": dec(&doc_backup) }))
 }
 
 /// TEST ONLY: the service's answer for the three blinded points, with a fixed nonce.
