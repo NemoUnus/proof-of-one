@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Proof of One — members</title>
+<meta name="description" content="The number of memberships registered on Proof of One's public test network, read directly from the ledger.">
+<style>
+  /* Decision #86: a public count. Minimal, with the logo (presentation rule); read from the ledger, not from any service of the project. */
+  :root { --ink:#12233D; --teal:#1F7F84; --muted:#5a6570; --line:#dbe3e8; --bg:#ffffff; }
+  body { margin:0; background:var(--bg); color:var(--ink); font-family:-apple-system, "Segoe UI", Roboto, "Vazirmatn", Tahoma, sans-serif; }
+  main { max-width:520px; margin:0 auto; padding:48px 16px; text-align:center; }
+  img { width:96px; height:96px; }
+  h1 { font-size:20px; font-weight:600; letter-spacing:.5px; margin:14px 0 36px; }
+  #n { font-size:88px; font-weight:700; line-height:1; color:var(--teal); font-variant-numeric:tabular-nums; }
+  #label { font-size:18px; margin:12px 0 6px; }
+  .note { color:var(--muted); font-size:14px; line-height:1.7; margin:6px 0; }
+  a { color:var(--teal); }
+  nav { margin-top:40px; font-size:14px; } nav a { margin:0 8px; }
+</style>
+</head>
+<body>
+<main>
+  <img src="logo.svg" alt="Proof of One">
+  <h1>Proof of One</h1>
+  <div id="n">…</div>
+  <div id="label"></div>
+  <p class="note" id="when"></p>
+  <p class="note" id="what"></p>
+  <p class="note"><a id="check" href="#" rel="noopener" target="_blank"></a></p>
+  <nav><a href="?lang=en">English</a><a href="?lang=fa">فارسی</a></nav>
+</main>
+<script>
+(function () {
+  "use strict";
+  // The polls contract of deployment 6 (as Chain.POLLS in the Android app); its identity registry
+  // holds one leaf per registered membership. Read through a public node, as the app does.
+  const RPC = "https://sepolia.base.org", POLLS = "0x50Bd199Ff42FaBa4b4Bf5C545a84E91003D51F5F";
+  const SEL = { identity: "0x2c159a1a", leafCount: "0x30e69fc3" };
+  const T = {
+    en: { label: "memberships registered", what: "Each membership was made with a genuine passport chip, and the enrolment service accepts each passport once. This is the public test network of the pilot: the number includes the team's own test registrations. Read just now from the public ledger, not from any service of the project.",
+      when: (d) => "As of " + d, check: "Check it yourself on the ledger", fail: "The ledger could not be read just now. Try again later." },
+    fa: { label: "عضویت ثبت‌شده", what: "هر عضویت با تراشه‌ی یک پاسپورت واقعی ساخته شده، و سرویس ثبت‌نام هر پاسپورت را فقط یک بار می‌پذیرد. این شبکه‌ی آزمایشی عمومیِ دوره‌ی آزمایش است: این عدد ثبت‌های آزمایشی خود تیم را هم در بر دارد. همین الان از دفتر کل عمومی خوانده شد، نه از هیچ سرویسی از پروژه.",
+      when: (d) => "تا " + d, check: "خودتان روی دفتر کل بررسی کنید", fail: "الان نشد دفتر کل را خواند. بعداً دوباره امتحان کنید." },
+  };
+  const q = new URLSearchParams(location.search).get("lang");
+  const lang = q === "fa" || (!q && (navigator.language || "").startsWith("fa")) ? "fa" : "en";
+  const t = T[lang];
+  document.documentElement.lang = lang; document.documentElement.dir = lang === "fa" ? "rtl" : "ltr";
+  const $ = (id) => document.getElementById(id);
+  $("label").textContent = t.label; $("what").textContent = t.what; $("check").textContent = t.check;
+  async function call(to, data) {
+    const r = await fetch(RPC, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "eth_call", params: [{ to, data }, "latest"] }) });
+    const j = await r.json(); if (j.error || !j.result) throw new Error("rpc"); return j.result;
+  }
+  (async () => {
+    try {
+      const reg = "0x" + (await call(POLLS, SEL.identity)).slice(-40);
+      const n = Number(BigInt(await call(reg, SEL.leafCount)));
+      $("n").textContent = n.toLocaleString(lang === "fa" ? "fa-IR" : "en");
+      const d = new Date(), z = (x) => String(x).padStart(2, "0");
+      $("when").textContent = t.when("⁦" + d.getFullYear() + "-" + z(d.getMonth() + 1) + "-" + z(d.getDate()) + " " + z(d.getHours()) + ":" + z(d.getMinutes()) + "⁩");
+      $("check").href = "https://sepolia.basescan.org/address/" + reg + "#readContract";
+    } catch (e) { $("n").textContent = "–"; $("when").textContent = t.fail; }
+  })();
+})();
+</script>
+</body>
+</html>
