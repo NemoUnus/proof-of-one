@@ -1,19 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
-# Applies an update package (a .zip of repository files, as the agents prepare them) that the
-# founder attached to an issue, and commits it as Nemo Unus with a UTC date. Uploading files
-# through GitHub's "Upload files" page records the uploader's local time zone in the commit,
-# even from Tor Browser (3 December 2026); an issue attachment makes no commit, and this
-# workflow writes the date itself.
+# Applies an update package (a .zip of repository files, as the agents prepare them) and commits
+# it as Nemo Unus with a UTC date. Uploading files through GitHub's "Upload files" page records
+# the uploader's local time zone in the commit, even from Tor Browser (3 December 2026); an issue
+# attachment makes no commit, and this workflow writes the date itself.
 #
-# Run it from Actions → "Apply update" → Run workflow, with the attachment's address, the
-# commit message and the SHA-256 the agents give with the package. It refuses a package whose
-# hash differs, any path outside the repository, and any file under .github/ (the token cannot
-# change workflows; those are edited by hand with "Create new file", which records UTC).
-# Pushes made with this workflow's token do not start other workflows, so it starts the checks
-# of the parts the package touched itself.
+# How (the simple way): in the issue titled "Update inbox", the repository's owner writes one
+# comment holding the attached .zip and the two lines the agents give with the package:
+#   message: <commit message>
+#   sha256: <SHA-256 of the .zip>
+# The workflow starts by itself. It also runs by hand (Actions → Apply update → Run workflow).
+# It refuses a package whose hash differs, any path outside the repository, and any file under
+# .github/ (the token cannot change workflows; those are edited by hand with "Create new file"
+# or "Edit", which record UTC). Pushes made with this workflow's token do not start other
+# workflows, so it starts the checks of the parts the package touched itself.
 name: Apply update
 
 on:
+  issue_comment:
+    types: [created]
   workflow_dispatch:
     inputs:
       url:
@@ -29,6 +33,7 @@ on:
 permissions:
   contents: write
   actions: write
+  issues: write
 
 concurrency:
   group: apply-update
@@ -36,15 +41,38 @@ concurrency:
 
 jobs:
   apply:
+    # only the owner's comments in the issue "Update inbox" (not pull requests)
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.issue.pull_request == null &&
+       github.event.issue.title == 'Update inbox' &&
+       github.event.comment.user.login == github.repository_owner &&
+       github.event.comment.author_association == 'OWNER')
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
         with:
           ref: main
-      - name: Download and check the package
+      - name: Read the request
         env:
-          URL: ${{ inputs.url }}
-          SHA: ${{ inputs.sha256 }}
+          BODY: ${{ github.event.comment.body }}
+          IN_URL: ${{ inputs.url }}
+          IN_MESSAGE: ${{ inputs.message }}
+          IN_SHA: ${{ inputs.sha256 }}
+        run: |
+          if [ -n "$IN_URL" ]; then
+            URL="$IN_URL"; MESSAGE="$IN_MESSAGE"; SHA="$IN_SHA"
+          else
+            URL="$(printf '%s' "$BODY" | grep -oE 'https://github\.com/user-attachments/files/[^ )]+\.zip' | head -n1)"
+            MESSAGE="$(printf '%s' "$BODY" | sed -n 's/^[[:space:]]*message:[[:space:]]*//p' | head -n1 | tr -d '\r')"
+            SHA="$(printf '%s' "$BODY" | sed -n 's/^[[:space:]]*sha256:[[:space:]]*\([0-9a-fA-F]\{64\}\).*/\1/p' | head -n1)"
+          fi
+          if [ -z "$URL" ] || [ -z "$MESSAGE" ] || [ -z "$SHA" ]; then
+            echo "The comment needs an attached .zip, a 'message:' line and a 'sha256:' line."; exit 1
+          fi
+          { echo "URL=$URL"; echo "SHA=$SHA"; } >> "$GITHUB_ENV"
+          printf '%s' "$MESSAGE" > /tmp/message.txt
+      - name: Download and check the package
         run: |
           case "$URL" in
             https://github.com/user-attachments/files/*) ;;
@@ -61,7 +89,6 @@ jobs:
           git status --short
       - name: Commit as Nemo Unus, in UTC
         env:
-          MESSAGE: ${{ inputs.message }}
           TZ: UTC
         run: |
           git config user.name "NemoUnus"
@@ -69,10 +96,11 @@ jobs:
           git add -A
           if git diff --cached --quiet; then echo "Nothing changed."; exit 0; fi
           now="$(date -u +%Y-%m-%dT%H:%M:%S+0000)"
-          GIT_AUTHOR_DATE="$now" GIT_COMMITTER_DATE="$now" git commit -q -m "$MESSAGE"
+          GIT_AUTHOR_DATE="$now" GIT_COMMITTER_DATE="$now" git commit -q -F /tmp/message.txt
           git log -1 --format='%h %ad %s' --date=iso
           git push origin HEAD:main
           git diff --name-only HEAD~1 HEAD > /tmp/changed.txt
+          git log -1 --format='%h' > /tmp/commit.txt
       - name: Start the checks of the parts the package touched
         env:
           GH_TOKEN: ${{ github.token }}
@@ -83,3 +111,12 @@ jobs:
           if grep -Eq '^reference/(service-core|enrol-service)/|^reference/contracts/(src/DocVerifier.sol|test/doc-verifier.test.js)$' /tmp/changed.txt; then run enrol-service.yml; fi
           if grep -Eq '^reference/native-prover/' /tmp/changed.txt; then run ios-core.yml; fi
           if grep -Eq '^reference/zkp-verifier/' /tmp/changed.txt; then run zkp-verifier.yml; fi
+      - name: Answer in the issue
+        if: always() && github.event_name == 'issue_comment'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ISSUE: ${{ github.event.issue.number }}
+          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          if [ -f /tmp/commit.txt ]; then msg="Applied as $(cat /tmp/commit.txt) (UTC). $RUN"; else msg="Not applied. See $RUN"; fi
+          gh issue comment "$ISSUE" --repo "$GITHUB_REPOSITORY" --body "$msg"
