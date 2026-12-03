@@ -16,7 +16,19 @@ Address: `https://nemounus.github.io/proof-of-one/reference/iphone/` (add `?lang
 
 The saved membership has the same fields as the Android app's (`version` 3), plus `path: "zkp"`. It has no face commitment (`rFace` is 0): the iPhone path has no enclave face step (Decision #82).
 
-Part 2 (registering on the ledger and voting in the browser) is not built yet.
+## Part 2a: registration on the public ledger (Decisions #61, #62)
+
+As `Registration.kt` on Android. At the random moment `registerAfter` (1 to 10 minutes after enrolment), while the page is open, the browser:
+
+1. reads the identity registry's address from the polls contract (deployment 6) and checks that the relay sends registrations to the same registry, and that the service's published key set is the registry's (`keySetRoot`);
+2. builds the inputs of π_reg (`regInput`, as `registration_input` in `native-prover/src/member.rs`) and proves it with snarkjs, then verifies it in the browser;
+3. sends only `(leaf, cn, proof)` through the relay, and saves the registration only once the leaf is read back from the registry on the chain.
+
+A membership restored from Android that was already registered there is recognised by the relay (`alreadyRegistered`) and found on the chain.
+
+`registration.wasm` is the circuit's witness generator, compiled from `reference/enrolment-circuit/circuits/registration.circom` with circom 2.2.2 (`circom circuits/registration.circom --wasm --O2 -l node_modules`). The proving key is the committed `registration_test.zkey`; a proof made with this file and that key verifies with `vkey_test.json` (checked on 3 December 2026, in Node and in Chromium, with `scripts/reg-vector.js`'s vector: the browser's inputs are identical to the vector's, proof 2.3 s).
+
+Part 2b (the polls and voting in the browser) is not built yet.
 
 ## Files
 

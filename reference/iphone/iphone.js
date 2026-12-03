@@ -46,6 +46,8 @@
       noBackup: "This passport is enrolled, but no backup is kept, so the membership cannot be restored.",
       here: "Your membership on this browser", unlock: "Open", forget: "Remove from this browser",
       forgetSure: "Remove the membership from this browser? It can be restored with your passport and password.", error: "Something went wrong: ",
+      regWait: (n) => "Registration on the public ledger: in about " + n + " min, while this page is open.", regBusy: "Registering on the public ledger (making the proof in this browser, then up to a minute)…",
+      regDone: "Registered on the public ledger.", regTime: (s) => " The proof took " + s + " s.", regLater: "Registration will be tried again in two minutes", regFail: "Registration failed; it will be tried again in two minutes",
     },
     fa: {
       title: "Proof of One روی آیفون (آزمایشی)",
@@ -66,6 +68,8 @@
       noBackup: "این پاسپورت عضو شده، ولی نسخه‌ی پشتیبانی از آن نیست، پس عضویت بازیابی نمی‌شود.",
       here: "عضویت شما در این مرورگر", unlock: "باز کردن", forget: "حذف از این مرورگر",
       forgetSure: "عضویت از این مرورگر حذف شود؟ با پاسپورت و رمز بازیابی می‌شود.", error: "خطایی پیش آمد: ",
+      regWait: (n) => "ثبت روی دفتر کل عمومی: حدود " + n + " دقیقه‌ی دیگر، تا وقتی این صفحه باز است.", regBusy: "در حال ثبت روی دفتر کل عمومی (ساختن اثبات در همین مرورگر، سپس تا یک دقیقه)…",
+      regDone: "روی دفتر کل عمومی ثبت شد.", regTime: (s) => " ساختن اثبات " + s + " ثانیه طول کشید.", regLater: "ثبت دو دقیقه‌ی دیگر دوباره امتحان می‌شود", regFail: "ثبت ناموفق بود؛ دو دقیقه‌ی دیگر دوباره امتحان می‌شود",
     },
   };
   let lang = (new URLSearchParams(location.search).get("lang") || (navigator.language || "en")).startsWith("fa") ? "fa" : "en";
@@ -153,7 +157,10 @@
     $("c-note").textContent = t("cardNote");
     $("n-label").textContent = t("number"); $("n-value").textContent = m.number || ""; $("n-note").textContent = t("numberNote");
   }
-  function finish(m, text) { show("s-done"); $("done-text").textContent = text; card(m); say(""); }
+  // The open membership and its password, kept in memory while the page is open, so that the
+  // registration's result can be saved into this browser's encrypted copy.
+  let open_ = null;
+  function finish(m, text, pw) { show("s-done"); $("done-text").textContent = text; card(m); say(""); open_ = { m, pw }; registerWhenDue(); }
 
   // The passport first, then the password (the founder's test of 3 December 2026): the
   // password is asked once ZKPassport has finished and before anything is sent to the service,
@@ -227,19 +234,19 @@
       // the backup first (#59), as its second lock (Decision #85), then this browser's copy
       await api("POST", "/backup", { session, backup2: await seal(plain, pw, be32(j.backupSeed)) });
       await keep(plain, pw);
-      return finish(saved, t("done"));
+      return finish(saved, t("done"), pw);
     }
     if (e.status === 409 && j.alreadyEnrolled) {
       if (!j.backup2) return say(t("noBackup"), "no");
       // the password was just typed: try it first, then ask
       const plain = await open(j.backup2, pw, be32(j.backupSeed));
-      if (plain) { await keep(plain, pw); return finish(JSON.parse(plain), t("restored")); }
+      if (plain) { await keep(plain, pw); return finish(JSON.parse(plain), t("restored"), pw); }
       show("s-restore"); say(t("askPw"));
       $("restore").onclick = async () => {
         const p = $("rpw").value; say(t("checking"));
         const pl = await open(j.backup2, p, be32(j.backupSeed));
         if (!pl) return say(t("badPw"), "no");
-        await keep(pl, p); finish(JSON.parse(pl), t("restored"));
+        await keep(pl, p); finish(JSON.parse(pl), t("restored"), p);
       };
       return;
     }
@@ -248,11 +255,109 @@
     throw new Error(j.error || e.status);
   }
 
+
+  // ---- registration on the public ledger (Decisions #61, #62), as Registration.kt on Android.
+  // A random moment 1–10 minutes after enrolment (registerAfter), while the page is open, the
+  // browser proves π_reg (enrolment-circuit/circuits/registration.circom) and sends only
+  // (leaf, cn, proof) through the relay; the registry inserts the leaf, and the page reads it
+  // back from the ledger before saving. What decides anything is read from the contracts.
+  const RELAY = "https://proof-of-one-relay.nemounus.workers.dev";
+  const RPC = "https://sepolia.base.org";
+  const POLLS = "0x50Bd199Ff42FaBa4b4Bf5C545a84E91003D51F5F";   // deployment 6, as Chain.POLLS
+  const SEL = { identity: "2c159a1a", keySetRoot: "3e1d5bb1", leafCount: "30e69fc3", getLeaves: "62ce3a03" };
+  const REG = { wasm: "registration.wasm", zkey: "../enrolment-circuit/setup/registration_test.zkey", vkey: "../enrolment-circuit/setup/vkey_test.json" };
+  const word = (x) => BigInt(x).toString(16).padStart(64, "0");
+  let rpcId = 0;
+  async function ethCall(to, data) {
+    const r = await fetch(RPC, { method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ jsonrpc: "2.0", id: ++rpcId, method: "eth_call", params: [{ to, data: "0x" + data }, "latest"] }) });
+    const j = await r.json();
+    if (j.error || typeof j.result !== "string") throw new Error("the network refused the request");
+    const h = j.result.slice(2);
+    return Array.from({ length: Math.floor(h.length / 64) }, (_, i) => BigInt("0x" + h.slice(i * 64, i * 64 + 64)));
+  }
+  const address = async (c, sel) => "0x" + (await ethCall(c, sel))[0].toString(16).padStart(40, "0");
+  async function findLeaf(registry, leaf) {
+    let end = Number((await ethCall(registry, SEL.leafCount))[0]);
+    while (end > 0) {
+      const start = Math.max(0, end - 100);
+      const w = await ethCall(registry, SEL.getLeaves + word(start) + word(end - start));
+      const n = Number(w[1]);
+      for (let i = n - 1; i >= 0; i--) if (w[2 + i] === BigInt(leaf)) return start + i;
+      end = start;
+    }
+    return null;
+  }
+  // The inputs of π_reg, as registration_input in native-prover/src/member.rs
+  function regInput(m, keySet) {
+    const B = (x) => BigInt(x ?? 0);
+    const mem = m.member, at = m.attrs, c = m.credential;
+    if (H2(3n, B(mem.rho)) !== B(mem.cn)) throw new Error("cn does not match rho");
+    const nb = B(at.notBefore);
+    const attrHash = PoOLib.poseidon10([B(at.birthDay), B(at.sexCode), B(at.natCode), B(at.expMonth), 0n, 0n, 0n, 0n, nb, B(mem.salt)]);
+    const leaf = PoOLib.poseidon3([B(mem.idc), attrHash, B(c.rn)]);
+    const s = String;
+    return { leaf: s(leaf), cn: s(B(mem.cn)), input: {
+      leaf: s(leaf), cn: s(B(mem.cn)), keySetRoot: s(B(keySet.root)), s: s(mem.s),
+      birthDay: s(B(at.birthDay)), sexCode: s(B(at.sexCode)), nat: [s(B(at.natCode)), "0", "0"], exp: [s(B(at.expMonth)), "0", "0"], notBefore: s(nb),
+      salt: s(B(mem.salt)), rho: s(B(mem.rho)), rn: s(B(c.rn)), epoch: s(B(c.epoch)),
+      Ax: s(c.A[0]), Ay: s(c.A[1]), R8x: s(c.R8[0]), R8y: s(c.R8[1]), S: s(B(c.S)),
+      keySiblings: keySet.siblings.map(s), keyPathIndex: keySet.pathIndex.map(s) } };
+  }
+  class NotReady extends Error { }
+  async function register(m) {
+    const registry = (await address(POLLS, SEL.identity)).toLowerCase();
+    const st = await (await fetch(RELAY + "/")).json();
+    if (!st.registry) throw new NotReady("the relay accepts no registrations");
+    if (String(st.registry).toLowerCase() !== registry) throw new Error("the relay sends registrations to another registry than the polls contract uses");
+    const keySet = (await api("GET", "/info")).body.keySet;
+    if (!keySet) throw new NotReady("the key set is not published yet");
+    if (BigInt(keySet.root) !== (await ethCall(registry, SEL.keySetRoot))[0]) throw new NotReady("the service's key set is not the registry's yet");
+    const ri = regInput(m, keySet);
+    const t0 = Date.now();
+    const { proof, publicSignals } = await snarkjs.groth16.fullProve(ri.input, REG.wasm, REG.zkey);
+    const vkey = await (await fetch(REG.vkey)).json();
+    if (!(await snarkjs.groth16.verify(vkey, publicSignals, proof)) || publicSignals[0] !== ri.leaf || publicSignals[1] !== ri.cn || publicSignals[2] !== String(BigInt(keySet.root)))
+      throw new Error("π_reg did not verify in this browser");
+    const ms = Date.now() - t0;
+    const b = proof.pi_b;   // the verifier contract takes G2 coordinates in the other order
+    const body = { leaf: ri.leaf, cn: ri.cn, a: proof.pi_a.slice(0, 2), b: [[b[0][1], b[0][0]], [b[1][1], b[1][0]]], c: proof.pi_c.slice(0, 2) };
+    const r = await fetch(RELAY + "/register", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+    const j = await r.json().catch(() => ({}));
+    if (r.status !== 200 && !j.alreadyRegistered) throw new Error(j.error || "the relay answered " + r.status);
+    // saved only once the leaf is in the registry on the chain (review of deployment 5, C2)
+    let index = null;
+    for (let i = 0; i < 12 && index === null; i++) { index = await findLeaf(registry, ri.leaf); if (index === null) await new Promise((ok) => setTimeout(ok, 5000)); }
+    if (index === null) throw new Error("the registration is not on the public ledger yet");
+    return { leaf: ri.leaf, day: new Date().toISOString().slice(0, 10), registry, tx: j.tx || "", index: String(index), ms };
+  }
+  let regTimer = null, regBusy = false;
+  function registerWhenDue() {
+    if (regTimer) clearTimeout(regTimer);
+    const o = open_; if (!o) return;
+    const m = o.m;
+    if (m.registered) return $("reg").textContent = t("regDone");
+    const wait = Number(m.registerAfter || 0) - Date.now();
+    if (wait > 0) { $("reg").textContent = t("regWait", Math.ceil(wait / 60000)); regTimer = setTimeout(registerWhenDue, Math.min(wait, 60000)); return; }
+    if (regBusy) return;
+    regBusy = true; $("reg").textContent = t("regBusy");
+    register(m).then(async (rec) => {
+      const ms = rec.ms; delete rec.ms;
+      m.registered = rec;
+      await keep(JSON.stringify(m), o.pw);
+      $("reg").textContent = t("regDone") + t("regTime", (ms / 1000).toFixed(1));
+    }).catch((e) => {
+      $("reg").textContent = (e instanceof NotReady ? t("regLater") : t("regFail")) + " (" + (e.message || e) + ")";
+      regTimer = setTimeout(registerWhenDue, 120000);
+    }).finally(() => { regBusy = false; });
+  }
+
   async function openHere() {
     say(t("checking"));
-    const plain = await unlock($("hpw").value);
+    const pw = $("hpw").value;
+    const plain = await unlock(pw);
     if (!plain) return say(t("badPw"), "no");
-    finish(JSON.parse(plain), "");
+    finish(JSON.parse(plain), "", pw);
   }
 
   function texts() {
@@ -269,5 +374,5 @@
     show(localStorage.getItem(STORE) ? "s-here" : "s-start");
   });
   // for tests
-  window.PoOiPhone = { newMember, memberNumber, seal, open, be32 };
+  window.PoOiPhone = { newMember, memberNumber, seal, open, be32, regInput, register };
 })();
