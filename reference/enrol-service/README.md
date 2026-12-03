@@ -38,3 +38,17 @@ Tests: `test/core.test.mjs` (the core against the JavaScript references), `test/
 | `DB` | D1 binding | the database, with `schema.sql` applied |
 
 No request logs. NOT reviewed outside the project.
+
+## The interim iPhone path (Decisions #81–#84)
+
+`POST /session {"via": "zkp"}` opens a session without an issuing state. `POST /zkp/enrol {session, cm, proofs, result}` takes ZKPassport's proofs from the iPhone page and:
+
+1. claims the session (one attempt);
+2. binds the proofs to the member: `custom_data` must be `SHA-256("PoO-zkp-bind-v1:" + cm + ":" + challenge)` (`zkpBinding`), which the verifier function checks;
+3. sends them to the verifier function (`ZKP_VERIFIER_URL`, with the secret `VERIFIER_KEY`), which verifies them against the project's query and returns the MRZ characters they disclose;
+4. computes from those characters, with the core's `fingerprint` (the same hash to curve and OPRF key as π_doc on Android), the **document key** and the **name key**: for the same passport they equal the Android path's, which the tests check;
+5. applies Decision #83 in the same table: a known document of an iPhone member is answered with its backup and seeds (restore); a known document of an Android member is sent to the app; a name key already held by any member is refused (`sameName`, the iPhone direction of the review of v0.19, A4); the Android side already refuses a name key held by a member without a person key;
+6. signs the credential for `cm` (revocation handle from the document key, since there is no person key) and returns it with the attributes and the seeds of Decision #59, which on this path come from the document key's OPRF value that the service computes (§4.2a).
+
+The MRZ fields are held only for the request; they are never written or logged. Pilot limit: only issuing states on the number path (path 1), where the person key needs DG13, which ZKPassport cannot disclose. No volunteer uses this path before ZKPassport has answered the private report on its bridge, or consent v0.8 states what the bridge can see (session of 3 December 2026, proposal 2).
+

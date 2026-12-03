@@ -14,13 +14,22 @@
 //                              held, adds its key to the tree of checked signers
 //   GET  /path?leaf=…          the root and a signer's path, for π_doc
 //   GET  /signers              the tree: leaves, suites, fingerprints of DSC and CSCA
+//   POST /zkp/enrol {session, cm, proofs, result}
+//                              the interim iPhone path (Decisions #81–#84): ZKPassport's proofs,
+//                              checked by the verifier function (ZKP_VERIFIER_URL), which returns
+//                              the MRZ characters they disclose; the service computes the same
+//                              document key and name key as π_doc does on Android, applies the
+//                              same rules in the same table, and signs the credential
 //   POST /backup {session, backup}
 //                              the member's encrypted backup, right after /enrol (#59); a
 //                              later enrolment of the same person, with a verified π_doc,
 //                              gets it back to restore the identity on a new phone
 //
-// It never receives the face, the MRZ, the document number, the personal number or the
-// name. It stores per member: person key, document key, name key, issuing state, path, time.
+// On the Android path it never receives the face, the MRZ, the document number, the personal
+// number or the name. On the interim iPhone path it receives the MRZ fields the proofs disclose
+// for the length of one request, computes the keys and drops them (Decision #82); they are
+// never written or logged. It stores per member: person key (Android only), document key,
+// name key, issuing state, path, time, and the encrypted backup.
 // The cryptography is the Rust core in core.wasm (reference/service-core), built and checked
 // by the workflow enrol-service.yml; src/worker.js loads it.
 //
@@ -38,6 +47,8 @@
 //                           sees the keyed fingerprints (review of v0.19, A1). RPC_URL and
 //                           RPC_FALLBACKS are no longer used.
 //   EPOCH, DAILY_SESSIONS   credential epoch ("0"); sessions per day (300)
+//   ZKP_VERIFIER_URL        the iPhone path's verifier function (reference/zkp-verifier), and
+//   VERIFIER_KEY            (secret) the key it shares with this service (Decision #84)
 //   DB             the D1 database (schema.sql)
 import { randomHex } from "./core.js";
 import { DEPTH, checkSigner } from "./signers.js";
@@ -111,9 +122,12 @@ export function keySet(env, keyLeaf) {
 }
 
 async function session(env, deps, body, now) {
-  const issuer = natCode(body?.issuer);
-  const rule = rules(env).get(issuer);
-  if (!rule) refuse(403, "documents of this issuing state are not part of the pilot");
+  // The interim iPhone path does not know the issuing state before ZKPassport's proofs come
+  // back; its session has issuer 0 and is checked against the rules in /zkp/enrol.
+  const zkp = body?.via === "zkp";
+  const issuer = zkp ? 0 : natCode(body?.issuer);
+  const rule = zkp ? null : rules(env).get(issuer);
+  if (!zkp && !rule) refuse(403, "documents of this issuing state are not part of the pilot");
   const day = `sessions:${dayNumber(now)}`;
   if ((await counter(env.DB, day)) >= Number(env.DAILY_SESSIONS || 300)) refuse(429, "the pilot's sessions for today are used up; try tomorrow");
   await count(env.DB, day);
@@ -134,6 +148,7 @@ async function liveSession(env, id, now) {
 
 async function evaluate(env, deps, body, now) {
   const s = await liveSession(env, body?.session, now);
+  if (s.issuer === 0) refuse(409, "this session is for the iPhone path");
   // An app older than v0.19 sends no name key's point (review of v0.19, A7)
   if (isPoint(body.pB) && isPoint(body.dB) && body.nB === undefined) refuse(426, "update the app: this service needs version 0.19 or later", { minApp: MIN_APP });
   if (!isPoint(body.pB) || !isPoint(body.dB) || !isPoint(body.nB)) refuse(400, "blinded points expected (pB, dB, nB)");
@@ -157,6 +172,7 @@ async function evaluate(env, deps, body, now) {
 
 async function enrol(env, deps, body, now) {
   const s = await liveSession(env, body?.session, now);
+  if (s.issuer === 0) refuse(409, "this session is for the iPhone path");
   if (s.state !== 1) refuse(409, s.state === 0 ? "evaluate first" : "this session has already been used; start again");
   const ps = body.publicSignals;
   if (!Array.isArray(ps) || ps.length !== SIGNALS.length || !ps.every(isField)) refuse(400, `${SIGNALS.length} public signals expected`);
@@ -224,13 +240,113 @@ async function enrol(env, deps, body, now) {
   return { credential: { rn: cred.rn, link: "0", epoch: String(env.EPOCH ?? "0"), A: cred.A, R8: cred.R8, S: cred.S }, msg: cred.msg };
 }
 
+// ---- the interim iPhone path (Decisions #81–#84; docs/specs/two-enrolment-paths-v0.1.md §4)
+
+// What ZKPassport's proofs are bound to: the member's commitment and the session's challenge,
+// so that a proof cannot be replayed for another member or session (§4.1, step 3). The page
+// computes the same value and passes it to ZKPassport as `custom_data`.
+export async function zkpBinding(cm, challenge) {
+  const d = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(`PoO-zkp-bind-v1:${cm}:${challenge}`));
+  return [...new Uint8Array(d)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+// The values the Android path hashes, from the same MRZ characters (fingerprint.js `fields`,
+// document.js `expected`): issuer, nationality, name (two parts: 31 + 8 bytes), document number,
+// birth day (days since 1900; a two-digit year above this year's is in the 1900s), sex, expiry.
+const bytesBig = (s) => BigInt("0x" + [...s].map((c) => c.charCodeAt(0).toString(16).padStart(2, "0")).join(""));
+const code3 = (s) => BigInt(s.charCodeAt(0) * 65536 + s.charCodeAt(1) * 256 + s.charCodeAt(2));
+const dayOf = (y, m, d) => Math.round((Date.UTC(y, m - 1, d) - Date.UTC(1900, 0, 1)) / 86400000);
+export function mrzValues(mrz, currentYear) {
+  const ok = (k, re) => { if (typeof mrz?.[k] !== "string" || !re.test(mrz[k])) refuse(502, `the verifier returned a bad field: ${k}`); };
+  ok("issuer", /^[A-Z<]{3}$/); ok("nationality", /^[A-Z<]{3}$/); ok("name", /^[A-Z0-9<]{39}$/); ok("documentNumber", /^[A-Z0-9<]{9}$/);
+  ok("birth", /^\d{6}$/); ok("sex", /^[MF<X]$/); ok("expiry", /^\d{6}$/);
+  const yy = +mrz.birth.slice(0, 2), by = yy > currentYear % 100 ? 1900 + yy : 2000 + yy;
+  const ey = 2000 + +mrz.expiry.slice(0, 2), em = +mrz.expiry.slice(2, 4);
+  return {
+    issuer: code3(mrz.issuer), natCode: code3(mrz.nationality),
+    name0: bytesBig(mrz.name.slice(0, 31)), name1: bytesBig(mrz.name.slice(31, 39)),
+    docNumber: bytesBig(mrz.documentNumber),
+    birthDay: BigInt(dayOf(by, +mrz.birth.slice(2, 4), +mrz.birth.slice(4, 6))),
+    sexCode: mrz.sex === "M" ? 1n : mrz.sex === "F" ? 2n : 0n,
+    expMonth: BigInt(ey * 12 + em),
+  };
+}
+
+async function askVerifier(env, deps, payload) {
+  if (!env.ZKP_VERIFIER_URL || !env.VERIFIER_KEY) refuse(503, "the iPhone path is not configured");
+  const f = deps.fetch || fetch;
+  let r, out;
+  try {
+    r = await f(env.ZKP_VERIFIER_URL, { method: "POST", headers: { "content-type": "application/json", "x-verifier-key": env.VERIFIER_KEY },
+      body: JSON.stringify(payload), signal: AbortSignal.timeout(60000) });
+    out = await r.json();
+  } catch { refuse(502, "the passport check could not be reached; try again"); }
+  if (r.status === 401 || r.status >= 500) refuse(502, "the passport check failed; try again");
+  if (r.status !== 200 || out?.verified !== true) refuse(403, `the passport check refused: ${out?.error || "not verified"}`);
+  return out;
+}
+
+async function zkpEnrol(env, deps, body, now) {
+  const s = await liveSession(env, body?.session, now);
+  if (s.issuer !== 0) refuse(409, "this session is for the Android app");
+  if (!isField(body?.cm) || body.cm === "0") refuse(400, "commitment expected");
+  if (!Array.isArray(body.proofs) || body.result === null || typeof body.result !== "object") refuse(400, "proofs and result expected");
+  // one attempt per session, claimed before the proofs are checked
+  const claim = await env.DB.prepare("UPDATE sessions SET state = 2 WHERE id = ?1 AND state = 0").bind(s.id).run();
+  if (claim.meta.changes !== 1) refuse(409, "this session has already been used; start again");
+  const customData = await zkpBinding(body.cm, s.challenge);
+  const checked = await askVerifier(env, deps, { proofs: body.proofs, result: body.result, customData });
+  const f = mrzValues(checked.mrz, new Date(now).getUTCFullYear());
+  const rule = rules(env).get(Number(f.issuer));
+  if (!rule) refuse(403, "documents of this issuing state are not part of the pilot");
+  // Pilot limit: on a name-path issuer the person key would be the name key; not yet built.
+  if (rule.path !== "1") refuse(403, "the iPhone path does not yet take documents of this issuing state");
+  const core = getCore(deps), sec = secrets(env);
+  const fd = core.call("fingerprint", { secrets: sec, tag: "3", values: [f.issuer, f.docNumber, 0n, 0n, 0n].map(String) });
+  const fn = core.call("fingerprint", { secrets: sec, tag: "2", values: [f.natCode, f.name0, f.name1, f.birthDay, f.sexCode].map(String) });
+  // The member number and the backup key of an iPhone member come from the document key's
+  // OPRF value, which this service computes (§4.2a; stated in consent v0.8).
+  const seeds = { numberSeed: fd.numberSeed, backupSeed: fd.backupSeed };
+  // Matching order (Decision #83), the iPhone side: no person key here, so the document key,
+  // then the name key against every member (review of v0.19, A4).
+  const known = async () => {
+    const d = await env.DB.prepare("SELECT fp, backup FROM members WHERE fd = ?1").bind(fd.F).first();
+    if (d && d.fp === null) { await count(env.DB, "refused:known-document"); refuse(409, "this passport is already enrolled", { alreadyEnrolled: true, backup: d.backup || null, ...seeds }); }
+    if (d) refuse(409, "this passport is enrolled with the Android app; restore it there", { enrolledOnAndroid: true });
+    if (await env.DB.prepare("SELECT 1 AS ok FROM members WHERE fn = ?1").bind(fn.F).first()) {
+      await count(env.DB, "refused:same-name");
+      refuse(409, "a person with the same name, birth date, sex and nationality is already enrolled; if this is not you, contact the coordinator", { sameName: true });
+    }
+  };
+  await known();
+  const cred = core.call("sign", { secrets: sec, fp: fd.F, attrs: [f.birthDay, f.sexCode, f.natCode, f.expMonth, 0n, 0n, 0n, 0n, 0n].map(String),
+    cm: body.cm, epoch: String(env.EPOCH ?? "0"), generation: "0", rand: randomHex(64) });
+  let ins;
+  try {
+    ins = await env.DB.prepare("INSERT INTO members (fp, fd, fn, issuer, path, created) SELECT NULL, ?1, ?2, ?3, ?4, ?5 " +
+      "WHERE NOT EXISTS (SELECT 1 FROM members WHERE fn = ?2)")
+      .bind(fd.F, fn.F, Number(f.issuer), Number(rule.path), Math.floor(now / 1000)).run();
+  } catch (e) {
+    if (!String(e.message || e).includes("UNIQUE")) throw e;
+    await known();
+    refuse(409, "this passport is already enrolled");
+  }
+  if (ins.meta.changes !== 1) { await known(); refuse(409, "this passport could not be enrolled; start again"); }
+  await env.DB.prepare("UPDATE sessions SET fp = ?2 WHERE id = ?1").bind(s.id, fd.F).run();
+  await count(env.DB, "enrolments");
+  await count(env.DB, "enrolments:zkp");
+  return { credential: { rn: cred.rn, link: "0", epoch: String(env.EPOCH ?? "0"), A: cred.A, R8: cred.R8, S: cred.S }, msg: cred.msg,
+    attrs: [f.birthDay, f.sexCode, f.natCode, f.expMonth].map(String), ...seeds };
+}
+
 // Decision #59: right after enrolment, in the same session, the phone stores the member's
 // encrypted backup (it holds the credential, so it can only be made after /enrol). Once.
 async function backup(env, deps, body, now) {
   const s = await liveSession(env, body?.session, now);
   if (s.state !== 2 || !s.fp) refuse(409, "enrol first");
   if (!isBackup(body.backup)) refuse(400, "backup expected (v1., base64, at most 12,000 characters)");
-  const r = await env.DB.prepare("UPDATE members SET backup = ?2 WHERE fp = ?1 AND backup IS NULL").bind(s.fp, body.backup).run();
+  // the session's key is the person key on Android, the document key on the iPhone path
+  const r = await env.DB.prepare("UPDATE members SET backup = ?2 WHERE (fp = ?1 OR (fp IS NULL AND fd = ?1)) AND backup IS NULL").bind(s.fp, body.backup).run();
   if (r.meta.changes !== 1) refuse(409, "a backup is already kept for this member");
   return { stored: true };
 }
@@ -296,6 +412,7 @@ export async function handle(request, env, deps = {}) {
     if (path === "/enrol") return reply(200, await enrol(env, deps, body, now));
     if (path === "/signer") return reply(200, await signer(env, deps, body, now));
     if (path === "/backup") return reply(200, await backup(env, deps, body, now));
+    if (path === "/zkp/enrol") return reply(200, await zkpEnrol(env, deps, body, now));
     return reply(404, { error: "not found" });
   } catch (e) {
     if (e instanceof Refusal) return reply(e.status, { error: e.message, ...e.extra });

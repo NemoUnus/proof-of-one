@@ -14,6 +14,9 @@ keep_vars = true      # keep the variables set in the dashboard when deploying f
 # so that no RPC provider sees the keyed fingerprints. RPC_URL and RPC_FALLBACKS are no longer
 # used; they can be deleted from the dashboard. DOC_VERIFIER is shown in /info as a public reference.
 DOC_VERIFIER = "0x5DcBFaA0111d75047AACa970bbb429e2e6fD396d"   # deployment 7 (2 Dec 2026, with the name key, Decision #83), testnet/web/plan11.json
+# The interim iPhone path's verifier function (Decision #84; reference/zkp-verifier). Its shared
+# key is the secret VERIFIER_KEY, set in the dashboard, never here.
+ZKP_VERIFIER_URL = "https://proof-of-one-zkp-verifier.vercel.app/api/verify"
 EPOCH = "0"
 DAILY_SESSIONS = "300"
 # The identity registry's key set (Decision #61; testnet/web/keyset.json, made by testnet/plan6.js).

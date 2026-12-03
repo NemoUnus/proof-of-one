@@ -10,6 +10,9 @@
 //   public    the public keys that belong to the service's secrets
 //   poseidon  Poseidon (circomlib parameters, 1 to 16 inputs), for the Worker's own hashes
 //   tree      root and path of the tree of checked signers (as ballot-circuit/src/trees.js)
+//   fingerprint  x = HashToCurve(tag, values) and W = k·x computed by the service itself, with
+//             F and the seeds of Decision #59, for the interim iPhone path (Decision #84), where
+//             the service sees the MRZ fields (h2c.rs)
 //   verifyGroth16  a Groth16 proof (snarkjs JSON) against a verifying key, so that π_doc is
 //             checked inside the Worker and its public signals, among them the keyed
 //             fingerprints, are not sent to outside RPC providers (review of v0.19, A1)
@@ -30,6 +33,7 @@ use std::str::FromStr;
 
 mod poseidon;
 pub mod groth16;
+pub mod h2c;
 
 pub type Error = String;
 pub type Pt = (Fr, Fr);
@@ -71,12 +75,12 @@ fn field(b: &[u8]) -> Result<Fr, Error> {
 }
 
 // ---- points: circomlib form <-> arkworks
-fn to_ark(p: &Pt) -> Result<EdwardsAffine, Error> {
+pub(crate) fn to_ark(p: &Pt) -> Result<EdwardsAffine, Error> {
     let a = Affine::<EdwardsConfig>::new_unchecked(p.0 * SQRT_A, p.1);
     if !a.is_on_curve() { return Err("point not on the curve".into()); }
     Ok(a)
 }
-fn of_ark(p: &EdwardsAffine) -> Pt {
+pub(crate) fn of_ark(p: &EdwardsAffine) -> Pt {
     if p.is_zero() { return (Fr::zero(), Fr::from(1u64)); }
     (p.x * SQRT_A.inverse().unwrap(), p.y)
 }
@@ -88,7 +92,7 @@ pub fn pt(v: &Value) -> Result<Pt, Error> {
     let a = v.as_array().filter(|a| a.len() == 2).ok_or("point [x, y] expected")?;
     Ok((fr(a[0].as_str().ok_or("decimal string expected")?)?, fr(a[1].as_str().ok_or("decimal string expected")?)?))
 }
-fn pt_json(p: &Pt) -> Value { json!([dec(&p.0), dec(&p.1)]) }
+pub(crate) fn pt_json(p: &Pt) -> Value { json!([dec(&p.0), dec(&p.1)]) }
 /// On the curve, in the prime-order subgroup, not the identity (spec §4: the service's check of B).
 fn valid(p: &Pt) -> Result<EdwardsAffine, Error> {
     let a = to_ark(p)?;
@@ -280,6 +284,7 @@ pub fn call(name: &str, input: &str) -> String {
             "verifyAnswer" => Ok(json!(verify_answer(&pt(&v["K"])?, &pt(&v["B"])?, &pt(&v["Z"])?,
                 &sc_of_fr(&fr(str_of(&v, "c")?)?), &sc_of_fr(&fr(str_of(&v, "s")?)?))?)),
             "verifySignature" => Ok(json!(verify_signature(&pt(&v["A"])?, &fr(str_of(&v, "msg")?)?, &pt(&v["R8"])?, str_of(&v, "S")?)?)),
+            "fingerprint" => h2c::fingerprint(&secrets(&v["secrets"])?, &v),
             "verifyGroth16" => Ok(json!(groth16::verify(&v["vk"], &v["proof"], &v["publicSignals"])?)),
             _ => Err(format!("unknown function {name}")),
         }

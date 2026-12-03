@@ -14,7 +14,7 @@ import { DatabaseSync } from "node:sqlite";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
 import { makeCore, randomHex } from "../src/core.js";
-import { handle, SIGNALS, natCode, dayNumber, keySet, MIN_APP } from "../src/service.js";
+import { handle, SIGNALS, natCode, dayNumber, keySet, MIN_APP, zkpBinding, mrzValues } from "../src/service.js";
 
 const require = createRequire(import.meta.url);
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -49,25 +49,46 @@ const env = {
   OPRF_KEY: randomHex(64), CREDENTIAL_KEY: randomHex(64), REVOCATION_KEY: randomHex(64),
   RULES: JSON.stringify({ UTO: { path: 1, pnSrc: 0 }, ZZZ: { path: 1, pnSrc: 1, pnTag: "5F10" } }),
   DSC_ROOTS: `999, ${ROOT}`, DOC_VERIFIER: "0x0000000000000000000000000000000000000001", EPOCH: "0", DAILY_SESSIONS: "300",
+  ZKP_VERIFIER_URL: "https://verifier.test/api/verify", VERIFIER_KEY: "v".repeat(40),
 };
 // the stand-in for π_doc's check: everything else goes to the real core
 let proofSays = true, checks = [];
 const docVkey = JSON.parse(readFileSync(path.join(here, "..", "keys", "doc_s2_vkey.json"), "utf8"));
+// The iPhone path's keys ("fingerprint") come from the core; until the CI has rebuilt core.wasm
+// with it, the same computation from fingerprint.js stands in (and a test below compares both).
+function fingerprintJs(arg) {
+  const x = FP.hashToCurve(BigInt(arg.tag), arg.values.map(BigInt)).x, W = FP.mul(x, BigInt("0x" + arg.secrets.oprf) % FP.L);
+  const h = (d) => String(FP.H([d, ...x, ...W]));
+  return { x: x.map(String), W: W.map(String), F: h(FPm.DST_F), numberSeed: h(FPm.DST_NUMBER), backupSeed: h(FPm.DST_BACKUP) };
+}
+let coreHasFingerprint = null;
 const core = {
   call(fn, arg) {
+    if (fn === "fingerprint") {
+      if (coreHasFingerprint === null) { try { realCore.call("fingerprint", arg); coreHasFingerprint = true; } catch { coreHasFingerprint = false; } }
+      return coreHasFingerprint ? realCore.call(fn, arg) : fingerprintJs(arg);
+    }
     if (fn !== "verifyGroth16") return realCore.call(fn, arg);
     checks.push(arg);
     return proofSays;
   },
 };
-const deps = { core, docVkey, now: () => clock, sleep: async () => {} };
+// the stand-in for the iPhone path's verifier function (reference/zkp-verifier)
+let verifierSays = null, verifierCalls = [];
+const verifierFetch = async (url, init) => {
+  verifierCalls.push({ url, headers: init.headers, body: JSON.parse(init.body) });
+  if (verifierSays === "down") throw new Error("unreachable");
+  const { status = 200, body } = verifierSays;
+  return { status, json: async () => body };
+};
+const deps = { core, docVkey, now: () => clock, sleep: async () => {}, fetch: verifierFetch };
 const call = async (method, p, body) => {
   const r = await handle(new Request("https://enrol.test" + p, { method, headers: { "content-type": "application/json" }, body: body === undefined ? undefined : JSON.stringify(body) }), env, deps);
   return { status: r.status, body: await r.json() };
 };
 
 test.before(async () => { FP = await FPm.init(); eddsa = await buildEddsa(); });
-test.beforeEach(() => { env.DB = fakeD1(); proofSays = true; checks = []; clock = Date.UTC(2026, 10, 21, 10); });
+test.beforeEach(() => { env.DB = fakeD1(); proofSays = true; checks = []; verifierSays = null; verifierCalls = []; clock = Date.UTC(2026, 10, 21, 10); });
 
 const A = { surname: "TESTER", given: "ALEX", number: "X12345678", birth: "900101", sex: "F", expiry: "350101", personal: "12345678901234" };
 const dg1 = (p) => Buffer.from(I.dg1Of(I.mrzTD3(p)));
@@ -344,4 +365,114 @@ test("an app without the name key is told to update; an old session cannot enrol
   const e = await p.enrol();
   assert.strictEqual(e.status, 410, JSON.stringify(e.body));
   assert.strictEqual(checks.length, 0);
+});
+
+// ---- the interim iPhone path (Decisions #81–#84)
+// The MRZ characters the verifier function returns, from the same synthetic passport.
+function mrzOf(person) {
+  const m = I.mrzTD3(person), l1 = m.slice(0, 44), l2 = m.slice(44, 88);
+  return { documentType: l1.slice(0, 2), issuer: l1.slice(2, 5), name: l1.slice(5, 44), documentNumber: l2.slice(0, 9), nationality: l2.slice(10, 13),
+    birth: l2.slice(13, 19), sex: l2.slice(20, 21), expiry: l2.slice(21, 27) };
+}
+async function iphone(person = A, { cm = "4243", says } = {}) {
+  const s = await call("POST", "/session", { via: "zkp" });
+  assert.strictEqual(s.status, 200, JSON.stringify(s.body));
+  verifierSays = says ?? { body: { verified: true, fields: {}, mrz: mrzOf(person) } };
+  const r = await call("POST", "/zkp/enrol", { session: s.body.session, cm, proofs: [{ p: 1 }], result: { r: 1 } });
+  return { ...r, session: s.body.session, challenge: s.body.challenge };
+}
+
+test("iPhone: enrols with the document key and name key Android computes; proofs bound to the session", async () => {
+  const r = await iphone();
+  assert.strictEqual(r.status, 200, JSON.stringify(r.body));
+  const v = verifierCalls[0];
+  assert.strictEqual(v.url, env.ZKP_VERIFIER_URL);
+  assert.strictEqual(v.headers["x-verifier-key"], env.VERIFIER_KEY);
+  assert.strictEqual(v.body.customData, await zkpBinding("4243", r.challenge));
+  assert.match(v.body.customData, /^[0-9a-f]{64}$/);
+  // the credential is for the commitment, with the attributes from the MRZ
+  const f = FP.fields(dg1(A), 2026);
+  assert.deepStrictEqual(r.body.attrs.slice(0, 3), [f.birthDay, f.sexCode, f.natCode].map(String));
+  assert.strictEqual(r.body.attrs[3], String(2035 * 12 + 1));
+  const row = env.DB.sql.prepare("SELECT * FROM members").get();
+  assert.strictEqual(row.fp, null);
+  // the same passport on Android is the same document: refused
+  const p = await phone(A);
+  assert.strictEqual(p.out.documentKey.toString(), row.fd);
+  assert.strictEqual(p.out.nameKey.toString(), row.fn);
+  const e = await p.enrol();
+  assert.strictEqual(e.status, 409);
+  assert.match(e.body.error, /document is already enrolled/);
+  // and the iPhone member's backup is kept by the document key
+  assert.strictEqual((await call("POST", "/backup", { session: r.session, backup: "v1.QUJDRA==" })).status, 200);
+  assert.strictEqual(env.DB.sql.prepare("SELECT backup FROM members").get().backup, "v1.QUJDRA==");
+});
+
+test("iPhone: the same passport again restores (backup and seeds); an Android member is sent to the app", async () => {
+  const first = await iphone();
+  await call("POST", "/backup", { session: first.session, backup: "v1.QUJDRA==" });
+  const again = await iphone();
+  assert.strictEqual(again.status, 409);
+  assert.strictEqual(again.body.alreadyEnrolled, true);
+  assert.strictEqual(again.body.backup, "v1.QUJDRA==");
+  assert.strictEqual(again.body.backupSeed, first.body.backupSeed);
+  assert.strictEqual(again.body.numberSeed, first.body.numberSeed);
+  env.DB = fakeD1();
+  assert.strictEqual((await (await phone(A)).enrol()).status, 200);
+  const x = await iphone();
+  assert.strictEqual(x.status, 409);
+  assert.strictEqual(x.body.enrolledOnAndroid, true);
+  assert.strictEqual(x.body.backup, undefined);
+});
+
+test("iPhone: the name key against every member, in both directions (Decision #83; review of v0.19, A4)", async () => {
+  // an Android member, then the same person with another passport on iPhone
+  assert.strictEqual((await (await phone(A)).enrol()).status, 200);
+  const r = await iphone({ ...A, number: "Y76543210" });
+  assert.strictEqual(r.status, 409, JSON.stringify(r.body));
+  assert.strictEqual(r.body.sameName, true);
+  // an iPhone member, then the same person with another passport on Android
+  env.DB = fakeD1();
+  assert.strictEqual((await iphone()).status, 200);
+  const e = await (await phone({ ...A, number: "Y76543210" })).enrol();
+  assert.strictEqual(e.status, 409);
+  assert.strictEqual(e.body.sameName, true);
+  // someone else is not affected
+  assert.strictEqual((await iphone({ ...A, given: "ROBIN", number: "Z11111111" })).status, 200);
+});
+
+test("iPhone: refusals; the session is spent; sessions do not cross paths", async () => {
+  let r = await iphone(A, { says: { status: 403, body: { error: "the face match did not pass" } } });
+  assert.strictEqual(r.status, 403);
+  assert.match(r.body.error, /face match/);
+  const again = await call("POST", "/zkp/enrol", { session: r.session, cm: "4243", proofs: [{}], result: {} });
+  assert.strictEqual(again.status, 409);
+  assert.strictEqual((await iphone(A, { says: "down" })).status, 502);
+  assert.strictEqual((await iphone(A, { says: { status: 500, body: {} } })).status, 502);
+  assert.strictEqual((await iphone({ ...A, issuer: "XXX", nationality: "XXX" })).status, 403);
+  assert.strictEqual((await iphone(A, { cm: "0" })).status, 400);
+  assert.strictEqual(env.DB.sql.prepare("SELECT count(*) AS n FROM members").get().n, 0);
+  // an Android session cannot be used here, nor an iPhone session for Android
+  const a = await call("POST", "/session", { issuer: "UTO" });
+  assert.strictEqual((await call("POST", "/zkp/enrol", { session: a.body.session, cm: "1", proofs: [], result: {} })).status, 409);
+  const z = await call("POST", "/session", { via: "zkp" });
+  assert.strictEqual((await call("POST", "/evaluate", { session: z.body.session, pB: ["1", "2"], dB: ["1", "2"], nB: ["1", "2"] })).status, 409);
+  // a bad field from the verifier is not hashed
+  const bad = mrzOf(A); bad.name = "short";
+  assert.strictEqual((await iphone(A, { says: { body: { verified: true, mrz: bad } } })).status, 502);
+});
+
+test("iPhone: the MRZ values are those of fingerprint.js `fields`", () => {
+  const f = FP.fields(dg1(A), 2026), v = mrzValues(mrzOf(A), 2026);
+  for (const k of ["issuer", "natCode", "name0", "name1", "docNumber", "birthDay", "sexCode"]) assert.strictEqual(v[k], f[k], k);
+});
+
+test("iPhone: the core's fingerprint equals fingerprint.js (when core.wasm has it; always in CI)", (t) => {
+  const arg = { secrets: { oprf: env.OPRF_KEY, credential: env.CREDENTIAL_KEY, revocation: env.REVOCATION_KEY }, tag: "2", values: ["1", "2", "3", "4", "5"] };
+  let out;
+  try { out = realCore.call("fingerprint", arg); } catch (e) {
+    if (!process.env.CI) return t.skip("core.wasm without fingerprint (CI rebuilds it)");
+    throw e;
+  }
+  assert.deepStrictEqual(out, fingerprintJs(arg));
 });
