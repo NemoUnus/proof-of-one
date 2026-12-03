@@ -32,10 +32,10 @@
       title: "Proof of One on iPhone (test)",
       intro: "Join with your passport and the free ZKPassport app. Your membership stays in this browser, and an encrypted copy on the service lets you restore it with your passport and password, here or in the Android app.",
       warn: "Test only. The passport fields (name, birth date, sex, nationality, passport number) pass through ZKPassport's relay and, for one moment, through our service; they are never stored.",
-      pw: "Choose a password (at least 8 characters). It opens your membership here and restores it on another phone. It cannot be replaced.",
-      pw2: "The same password again", start: "Continue", pwShort: "The password is too short.", pwDiff: "The two passwords differ.",
+      pw: "ZKPassport has finished. Now choose a password (at least 8 characters). It opens your membership here and restores it on another phone; it cannot be replaced. If this passport is already a member, here or in the Android app, enter the password of that membership.",
+      pw2: "The same password again", start: "Start", next: "Continue", minutes: (m) => " (" + m + " min)", pwShort: "The password is too short.", pwDiff: "The two passwords differ.",
       making: "Preparing…", open: "Open ZKPassport", wait: "Waiting for the ZKPassport app…", received: "Continue in the ZKPassport app.",
-      proving: "The ZKPassport app is making the proof…", checking: "Checking the passport (up to 30 seconds)…",
+      proving: "The ZKPassport app is making the proof. This can take several minutes; keep the app open…", checking: "Checking the passport (up to 30 seconds)…",
       rejected: "The request was declined in the ZKPassport app.", done: "You are a member.", restored: "Your membership is restored.",
       number: "Your member number", numberNote: "Keep it private. It is the same on every phone.",
       card: "Verified human", nat: "Nationality", age: "Age", joined: "Joined", waveOf: (n) => "thousand no. " + n, band: (a, b) => a + "–" + b,
@@ -51,10 +51,10 @@
       title: "Proof of One روی آیفون (آزمایشی)",
       intro: "با پاسپورت و برنامه‌ی رایگان ZKPassport عضو شوید. عضویت در همین مرورگر می‌ماند و یک نسخه‌ی رمزدار روی سرویس هست که با پاسپورت و رمز، همین‌جا یا در برنامه‌ی اندروید، بازیابی‌اش می‌کند.",
       warn: "فقط برای آزمایش. مشخصات پاسپورت (نام، تاریخ تولد، جنسیت، ملیت، شماره‌ی پاسپورت) از «پل» ZKPassport و برای یک لحظه از سرویس ما رد می‌شود و هرگز ذخیره نمی‌شود.",
-      pw: "یک رمز انتخاب کنید (دست‌کم ۸ نویسه). این رمز عضویت را همین‌جا باز می‌کند و روی گوشی دیگر بازیابی می‌کند. قابل جایگزینی نیست.",
-      pw2: "همان رمز، دوباره", start: "ادامه", pwShort: "رمز کوتاه است.", pwDiff: "دو رمز با هم فرق دارند.",
+      pw: "کار ZKPassport تمام شد. حالا یک رمز انتخاب کنید (دست‌کم ۸ نویسه). این رمز عضویت را همین‌جا باز می‌کند و روی گوشی دیگر بازیابی می‌کند و قابل جایگزینی نیست. اگر این پاسپورت قبلاً عضو شده است (همین‌جا یا در برنامه‌ی اندروید)، رمز همان عضویت را بنویسید.",
+      pw2: "همان رمز، دوباره", start: "شروع", next: "ادامه", minutes: (m) => " (" + m + " دقیقه)", pwShort: "رمز کوتاه است.", pwDiff: "دو رمز با هم فرق دارند.",
       making: "در حال آماده‌سازی…", open: "باز کردن ZKPassport", wait: "منتظر برنامه‌ی ZKPassport…", received: "در برنامه‌ی ZKPassport ادامه دهید.",
-      proving: "برنامه‌ی ZKPassport در حال ساختن اثبات است…", checking: "بررسی پاسپورت (تا ۳۰ ثانیه)…",
+      proving: "برنامه‌ی ZKPassport در حال ساختن اثبات است. ممکن است چند دقیقه طول بکشد؛ برنامه را باز نگه دارید…", checking: "بررسی پاسپورت (تا ۳۰ ثانیه)…",
       rejected: "درخواست در برنامه‌ی ZKPassport رد شد.", done: "عضو شدید.", restored: "عضویت شما بازیابی شد.",
       number: "شماره‌ی عضویت شما", numberNote: "آن را محرمانه نگه دارید. روی هر گوشی همین است.",
       card: "انسان تأییدشده", nat: "ملیت", age: "سن", joined: "پیوستن",
@@ -155,17 +155,16 @@
   }
   function finish(m, text) { show("s-done"); $("done-text").textContent = text; card(m); say(""); }
 
+  // The passport first, then the password (the founder's test of 3 December 2026): the
+  // password is asked once ZKPassport has finished and before anything is sent to the service,
+  // so a new membership is never made without its backup.
   async function enrol() {
-    const pw = $("pw").value, pw2 = $("pw2").value;
-    if (pw.length < 8) return say(t("pwShort"), "no");
-    if (pw !== pw2) return say(t("pwDiff"), "no");
     $("go").disabled = true; say(t("making"));
     try {
       const info = (await api("GET", "/info")).body;
       const member = newMember();
       const ses = await api("POST", "/session", { via: "zkp" });
       if (ses.status !== 200) throw new Error(ses.body.error || ses.status);
-      const session = ses.body.session;
       const customData = await sha256hex("PoO-zkp-bind-v1:" + member.cm + ":" + ses.body.challenge);
       const zk = new ZKP.ZKPassport(location.hostname);
       const qb = await zk.request({
@@ -180,19 +179,31 @@
       $("open").href = r.url; $("open").hidden = false;
       const q = ZKP.qrcode(0, "M"); q.addData(r.url); q.make(); $("qr").innerHTML = q.createImgTag(5, 8);
       say(t("wait"));
-      r.onRequestReceived(() => say(t("received")));
-      r.onGeneratingProof(() => say(t("proving")));
-      r.onReject(() => { say(t("rejected"), "no"); $("go").disabled = false; });
+      const t0 = Date.now(); let tick = null;
+      const proving = () => say(t("proving") + t("minutes", Math.floor((Date.now() - t0) / 60000)));
       // the proofs arrive in onSuccess; the SDK may then try its own check in the browser, which
       // cannot run here (the service checks them); its errors after that point are ignored
       let got = false;
-      r.onError((e) => { if (got) return; say(t("error") + e, "no"); $("go").disabled = false; });
+      const stop = () => { if (tick) clearInterval(tick); tick = null; };
+      r.onRequestReceived(() => say(t("received")));
+      r.onGeneratingProof(() => { proving(); stop(); tick = setInterval(proving, 30000); });
+      r.onReject(() => { stop(); say(t("rejected"), "no"); $("go").disabled = false; });
+      r.onError((e) => { if (got) return; stop(); say(t("error") + e, "no"); $("go").disabled = false; });
       r.onResult(() => { });
       r.onSuccess(async (res) => {
         if (got) return true;
-        got = true;
-        $("open").hidden = true; $("qr").innerHTML = ""; say(t("checking"));
-        try { await afterProof(info, member, ses.body, pw, res); } catch (e) { say(t("error") + (e.message || e), "no"); $("go").disabled = false; }
+        got = true; stop();
+        $("open").hidden = true; $("qr").innerHTML = "";
+        show("s-pw"); say("");
+        $("next").onclick = async () => {
+          const pw = $("pw").value, pw2 = $("pw2").value;
+          if (pw.length < 8) return say(t("pwShort"), "no");
+          if (pw !== pw2) return say(t("pwDiff"), "no");
+          $("next").disabled = true; say(t("checking"));
+          try { await afterProof(info, member, ses.body, pw, res); }
+          catch (e) { say(t("error") + (e.message || e), "no"); }
+          $("next").disabled = false;
+        };
         return true;
       });
     } catch (e) { say(t("error") + (e.message || e), "no"); $("go").disabled = false; }

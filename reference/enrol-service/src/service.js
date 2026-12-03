@@ -59,6 +59,10 @@ import { DEPTH, checkSigner } from "./signers.js";
 import { fromBase64 } from "./x509.js";
 
 const SESSION_SECONDS = 600;
+// The iPhone path's session lasts longer: on 3 December 2026 the ZKPassport app took about ten
+// minutes to read the chip and make the proofs, and the member then chooses a password.
+const ZKP_SESSION_SECONDS = 1800;
+const lifetime = (s) => (s.issuer === 0 ? ZKP_SESSION_SECONDS : SESSION_SECONDS);
 const SIGNERS_PER_DAY = 100;
 const CORS = { "access-control-allow-origin": "*", "access-control-allow-methods": "POST, GET, OPTIONS", "access-control-allow-headers": "content-type" };
 const reply = (status, body) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json", ...CORS } });
@@ -143,16 +147,17 @@ async function session(env, deps, body, now) {
   await count(env.DB, day);
   const id = randomHex(16);
   const challenge = (BigInt("0x" + randomHex(31))).toString();
-  await env.DB.prepare("DELETE FROM sessions WHERE created < ?1").bind(Math.floor(now / 1000) - SESSION_SECONDS).run();
+  await env.DB.prepare("DELETE FROM sessions WHERE created < ?1 OR (issuer <> 0 AND created < ?2)")
+    .bind(Math.floor(now / 1000) - ZKP_SESSION_SECONDS, Math.floor(now / 1000) - SESSION_SECONDS).run();
   await env.DB.prepare("INSERT INTO sessions (id, created, issuer, challenge) VALUES (?1, ?2, ?3, ?4)").bind(id, Math.floor(now / 1000), issuer, challenge).run();
   const d = new Date(now);
-  return { session: id, challenge, rule, today: String(dayNumber(now)), currentYear: String(d.getUTCFullYear()), expiresIn: SESSION_SECONDS };
+  return { session: id, challenge, rule, today: String(dayNumber(now)), currentYear: String(d.getUTCFullYear()), expiresIn: zkp ? ZKP_SESSION_SECONDS : SESSION_SECONDS };
 }
 
 async function liveSession(env, id, now) {
   if (typeof id !== "string" || !/^[0-9a-f]{32}$/.test(id)) refuse(400, "session expected");
   const s = await env.DB.prepare("SELECT * FROM sessions WHERE id = ?1").bind(id).first();
-  if (!s || s.created < Math.floor(now / 1000) - SESSION_SECONDS) refuse(410, "session expired; start again");
+  if (!s || s.created < Math.floor(now / 1000) - lifetime(s)) refuse(410, "session expired; start again");
   return s;
 }
 

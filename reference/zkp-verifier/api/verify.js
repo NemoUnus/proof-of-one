@@ -30576,8 +30576,8 @@ var require_crl_reason = __commonJS({
     })(CRLReasons || (exports2.CRLReasons = CRLReasons = {}));
     var CRLReason = class CRLReason {
       reason = CRLReasons.unspecified;
-      constructor(reason = CRLReasons.unspecified) {
-        this.reason = reason;
+      constructor(reason2 = CRLReasons.unspecified) {
+        this.reason = reason2;
       }
       toJSON() {
         return CRLReasons[this.reason];
@@ -37215,8 +37215,8 @@ var require_dist2 = __commonJS({
     var DLOG_DS = "DLOG Equality Proof";
     var ZERO = 0n;
     var InvalidProofError = class extends Error {
-      constructor(reason) {
-        super(reason ? `Invalid DLogProof: ${reason}` : "Invalid DLogProof");
+      constructor(reason2) {
+        super(reason2 ? `Invalid DLogProof: ${reason2}` : "Invalid DLogProof");
         this.name = "InvalidProofError";
       }
     };
@@ -37610,7 +37610,7 @@ var require_dist3 = __commonJS({
         const key = e.reason ?? "";
         unexpectedCounts.set(key, (unexpectedCounts.get(key) ?? 0) + 1);
       }
-      for (const [reason, count] of unexpectedCounts) if (count >= threshold) return new OprfClientError("UnexpectedMessage", `${count} nodes reported unexpected message: ${reason}`, { nodeErrors: errors });
+      for (const [reason2, count] of unexpectedCounts) if (count >= threshold) return new OprfClientError("UnexpectedMessage", `${count} nodes reported unexpected message: ${reason2}`, { nodeErrors: errors });
       const wsErrors = errors.filter((e) => e.code === "WsError");
       if (wsErrors.length >= threshold) return new OprfClientError("Networking", `${wsErrors.length} nodes had networking errors`, { networkingErrors: wsErrors.map((e) => e.cause ?? e) });
       return new OprfClientError("NodeErrorDisagreement", "Nodes returned disagreeing errors", { nodeErrors: errors });
@@ -56985,21 +56985,21 @@ var require_websocket = __commonJS({
         process.nextTick(cb, err2);
       }
     }
-    function receiverOnConclude(code, reason) {
+    function receiverOnConclude(code, reason2) {
       const websocket = this[kWebSocket];
       websocket._closeFrameReceived = true;
       websocket._closeCode = code;
-      if (reason.length === 0) {
+      if (reason2.length === 0) {
         websocket._closeMessage = EMPTY_BUFFER;
       } else {
-        websocket._closeMessage = Buffer.allocUnsafeSlow(reason.length);
-        websocket._closeMessage.set(reason);
+        websocket._closeMessage = Buffer.allocUnsafeSlow(reason2.length);
+        websocket._closeMessage.set(reason2);
       }
       if (websocket._socket[kWebSocket] === void 0) return;
       websocket._socket.removeListener("data", socketOnData);
       process.nextTick(resume, websocket._socket);
       if (code === 1005) websocket.close();
-      else websocket.close(code, reason);
+      else websocket.close(code, reason2);
     }
     function receiverOnDrain() {
       const websocket = this[kWebSocket];
@@ -58111,8 +58111,8 @@ var require_cjs11 = __commonJS({
           }
         };
         websocket.onclose = async (event) => {
-          const { code, reason, wasClean } = event;
-          this.log("[websocket.onclose]", { code, reason, wasClean, readyState: websocket.readyState });
+          const { code, reason: reason2, wasClean } = event;
+          this.log("[websocket.onclose]", { code, reason: reason2, wasClean, readyState: websocket.readyState });
           this.lastCloseEvent = event;
           if (this.pingTimer) clearInterval(this.pingTimer);
           const wasConnected = this.isConnected;
@@ -81946,8 +81946,8 @@ var init_encoding = __esm({
       }
     };
     RlpNonCanonicalError = class extends BaseError2 {
-      constructor({ reason }) {
-        super(`RLP payload is not canonically encoded: ${reason}.`, {
+      constructor({ reason: reason2 }) {
+        super(`RLP payload is not canonically encoded: ${reason2}.`, {
           name: "RlpNonCanonicalError"
         });
       }
@@ -84742,16 +84742,16 @@ ${prettyStateOverride(stateOverride)}`;
         let cause;
         let decodedData;
         let metaMessages;
-        let reason;
+        let reason2;
         if (data && data !== "0x") {
           try {
             decodedData = decodeErrorResult({ abi: abi2, data, cause: error });
             const { abiItem, errorName, args: errorArgs } = decodedData;
             if (errorName === "Error") {
-              reason = errorArgs[0];
+              reason2 = errorArgs[0];
             } else if (errorName === "Panic") {
               const [firstArg] = errorArgs;
-              reason = panicReasons[firstArg];
+              reason2 = panicReasons[firstArg];
             } else {
               const errorWithParams = abiItem ? formatAbiItem2(abiItem, { includeName: true }) : void 0;
               const formattedArgs = abiItem && errorArgs ? formatAbiItemWithArgs({
@@ -84769,7 +84769,7 @@ ${prettyStateOverride(stateOverride)}`;
             cause = err2;
           }
         } else if (message)
-          reason = message;
+          reason2 = message;
         let signature;
         if (cause instanceof AbiErrorSignatureNotFoundError) {
           signature = cause.signature;
@@ -84779,9 +84779,9 @@ ${prettyStateOverride(stateOverride)}`;
             `You can look up the decoded signature here: https://4byte.sourcify.dev/?q=${signature}.`
           ];
         }
-        super(reason && reason !== "execution reverted" || signature ? [
+        super(reason2 && reason2 !== "execution reverted" || signature ? [
           `The contract function "${functionName}" reverted with the following ${signature ? "signature" : "reason"}:`,
-          reason || signature
+          reason2 || signature
         ].join("\n") : `The contract function "${functionName}" reverted.`, {
           cause: cause ?? error,
           metaMessages,
@@ -84789,7 +84789,7 @@ ${prettyStateOverride(stateOverride)}`;
         });
         this.data = decodedData;
         this.raw = data;
-        this.reason = reason;
+        this.reason = reason2;
         this.signature = signature;
       }
     };
@@ -88089,8 +88089,8 @@ var init_node = __esm({
       static code = 3;
       static nodeMessage = /execution reverted|gas required exceeds allowance/;
       constructor({ cause, message } = {}) {
-        const reason = message?.replace("execution reverted: ", "")?.replace("execution reverted", "");
-        super(`Execution reverted ${reason ? `with reason: ${reason}` : "for an unknown reason"}.`, {
+        const reason2 = message?.replace("execution reverted: ", "")?.replace("execution reverted", "");
+        super(`Execution reverted ${reason2 ? `with reason: ${reason2}` : "for an unknown reason"}.`, {
           cause,
           name: "ExecutionRevertedError"
         });
@@ -95767,8 +95767,8 @@ async function sendCalls(client, parameters) {
             value: call2.value ? hexToBigInt(call2.value) : void 0
           });
           results.push({ status: "fulfilled", value });
-        } catch (reason) {
-          results.push({ reason, status: "rejected" });
+        } catch (reason2) {
+          results.push({ reason: reason2, status: "rejected" });
         }
         if (experimental_fallbackDelay > 0)
           await new Promise((resolve) => setTimeout(resolve, experimental_fallbackDelay));
@@ -96489,8 +96489,8 @@ var init_ens = __esm({
       }
     };
     EnsAvatarInvalidNftUriError = class extends BaseError2 {
-      constructor({ reason }) {
-        super(`ENS NFT avatar URI is invalid. ${reason}`, {
+      constructor({ reason: reason2 }) {
+        super(`ENS NFT avatar URI is invalid. ${reason2}`, {
           name: "EnsAvatarInvalidNftUriError"
         });
       }
@@ -110907,6 +110907,7 @@ var verify_exports = {};
 __export(verify_exports, {
   Refusal: () => Refusal,
   mrzOf: () => mrzOf,
+  reason: () => reason,
   sameKey: () => sameKey,
   verifyEnrolment: () => verifyEnrolment
 });
@@ -110933,7 +110934,7 @@ async function verifyEnrolment(body, deps) {
       allowedVerificationMethods: [ICAO_CHIP]
     });
   } catch (e) {
-    refuse(422, "the proofs could not be verified");
+    refuse(422, `the proofs could not be verified (${reason(e)})`);
   }
   if (!r?.verified) refuse(403, "the proofs do not verify");
   if (r.verificationMethod !== void 0 && Number(r.verificationMethod) !== ICAO_CHIP) refuse(403, "only a chip read is accepted");
@@ -110979,7 +110980,7 @@ function sameKey(a, b) {
   for (let i = 0; i < y.length; i++) d |= (x[i] ?? 0) ^ y[i];
   return d === 0;
 }
-var Refusal, refuse, day;
+var Refusal, refuse, day, reason;
 var init_verify = __esm({
   "src/verify.js"() {
     init_policy();
@@ -110993,6 +110994,7 @@ var init_verify = __esm({
       throw new Refusal(status, message);
     };
     day = (s) => String(s).slice(0, 10);
+    reason = (e) => String(e?.message || e || "unknown").split("\n")[0].replace(/(0x)?[0-9a-fA-F]{6,}|\d{4,}/g, "#").replace(/[^\w .,:;()\/'#-]/g, "").slice(0, 160);
   }
 });
 

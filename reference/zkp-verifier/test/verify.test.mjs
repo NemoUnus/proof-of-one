@@ -65,6 +65,8 @@ test("refusals", async () => {
   await refusedWith(run({ proofs: [{}], result: good(), customData: CD }, deps({ verified: true, verificationMethod: 200 })), 403, /chip/);
   const thrower = deps(); thrower.zk.verify = async () => { throw new Error("x"); };
   await refusedWith(run({ proofs: [{}], result: good(), customData: CD }, thrower), 422, /could not be verified/);
+  const leaky = deps(); leaky.zk.verify = async () => { throw new Error("vkey 0x9f3a1c2b77 for 20261203 not found\nsecond line"); };
+  await refusedWith(run({ proofs: [{}], result: good(), customData: CD }, leaky), 422, /could not be verified \(vkey # for # not found\)$/);
   await refusedWith(run({ proofs: [], result: good(), customData: CD }), 400, /proofs/);
   await refusedWith(run({ proofs: [{}], customData: CD }), 400, /result/);
   await assert.rejects(run({ proofs: [{}], result: good(), customData: "x" }));

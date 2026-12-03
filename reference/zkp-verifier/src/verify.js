@@ -16,6 +16,7 @@ function disclosed(result, f) {
   return v instanceof Date ? v.toISOString().slice(0, 10) : String(v);
 }
 const day = (s) => String(s).slice(0, 10);
+export const reason = (e) => String(e?.message || e || "unknown").split("\n")[0].replace(/(0x)?[0-9a-fA-F]{6,}|\d{4,}/g, "#").replace(/[^\w .,:;()\/'#-]/g, "").slice(0, 160);
 
 // body: { proofs, result, customData } as forwarded by the enrolment service.
 // deps.zk: a ZKPassport instance for the service's domain; deps.scope; deps.now (ms);
@@ -33,7 +34,10 @@ export async function verifyEnrolment(body, deps) {
       allowedVerificationMethods: [ICAO_CHIP],
     });
   } catch (e) {
-    refuse(422, "the proofs could not be verified");
+    // The SDK's own reason, so that a failed test can be understood without the proofs (3 December
+    // 2026: a real enrolment failed here with no reason). Long numbers are masked; it goes back to
+    // the enrolment service and the member's page only, and is not logged.
+    refuse(422, `the proofs could not be verified (${reason(e)})`);
   }
   if (!r?.verified) refuse(403, "the proofs do not verify");
   if (r.verificationMethod !== undefined && Number(r.verificationMethod) !== ICAO_CHIP) refuse(403, "only a chip read is accepted");

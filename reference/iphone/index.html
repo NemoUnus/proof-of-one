@@ -36,12 +36,16 @@
   <section id="s-start">
     <p data-t="intro"></p>
     <div class="warn" data-t="warn"></div>
-    <p class="note" data-t="pw"></p>
-    <input id="pw" type="password" autocomplete="new-password">
-    <input id="pw2" type="password" autocomplete="new-password" data-p="pw2">
     <button id="go" data-t="start"></button>
     <a id="open" class="btn" hidden href="#" data-t="open"></a>
     <div id="qr"></div>
+  </section>
+
+  <section id="s-pw" hidden>
+    <p data-t="pw"></p>
+    <input id="pw" type="password" autocomplete="new-password">
+    <input id="pw2" type="password" autocomplete="new-password" data-p="pw2">
+    <button id="next" data-t="next"></button>
   </section>
 
   <section id="s-restore" hidden>
