@@ -48,6 +48,20 @@
       forgetSure: "Remove the membership from this browser? It can be restored with your passport and password.", error: "Something went wrong: ",
       regWait: (n) => "Registration on the public ledger: in about " + n + " min, while this page is open.", regBusy: "Registering on the public ledger (making the proof in this browser, then up to a minute)…",
       regDone: "Registered on the public ledger.", regTime: (s) => " The proof took " + s + " s.", regLater: "Registration will be tried again in two minutes", regFail: "Registration failed; it will be tried again in two minutes",
+      polls: "Polls", back: "Back", loading: "Reading the polls from the public ledger…", noPolls: "No polls yet.",
+      gOpen: "Open, not answered yet", gAnswered: "Answered, still open (you can change your answer)", gDone: "Finished",
+      closes: (d) => "Closes " + d, closed: (d) => "Closed " + d, notOpen: (d) => "Opens " + d,
+      unverified: "The poll's text could not be checked against the ledger, so it is not shown.",
+      recordedAs: (o) => "Your recorded answer: " + o + " (shown on this phone only)", recNone: "You have not answered yet.",
+      recForeign: "A ballot is recorded for this membership, but it was not made with this membership's secret, so it cannot be changed here.",
+      choose: "Choose an answer first.", same: "That is already your recorded answer.", send: "Send my answer", change: "Change my answer",
+      proving: "Making the proof in this browser (a few seconds)…", sending: "Sending through the relay…", confirming: "Waiting for the public ledger (up to a minute)…",
+      voted: "Recorded on the public ledger; it opens to the answer you chose.", notYet: "Sent, but not in a block yet. Open the poll again in a minute.",
+      differs: "The recorded ballot does not open to your answer.", late: "This membership was issued after the poll opened.", notEligible: "This poll's rules do not include this membership.",
+      notRegistered: "Your membership is not registered on the public ledger yet; keep this page open for a few minutes.",
+      waitCount: "Closed; waiting for the count.", withheld: "Closed; the result was not published.",
+      took: (v, n, pct) => v + " of " + n + " members took part (" + pct + "%)", changes: (c) => "Answers changed: " + c,
+      counted: (o) => "Your answer is counted: " + o + " (shown on this phone only)", proofTime: (s) => " The proof took " + s + " s.",
     },
     fa: {
       title: "Proof of One روی آیفون (آزمایشی)",
@@ -70,6 +84,20 @@
       forgetSure: "عضویت از این مرورگر حذف شود؟ با پاسپورت و رمز بازیابی می‌شود.", error: "خطایی پیش آمد: ",
       regWait: (n) => "ثبت روی دفتر کل عمومی: حدود " + n + " دقیقه‌ی دیگر، تا وقتی این صفحه باز است.", regBusy: "در حال ثبت روی دفتر کل عمومی (ساختن اثبات در همین مرورگر، سپس تا یک دقیقه)…",
       regDone: "روی دفتر کل عمومی ثبت شد.", regTime: (s) => " ساختن اثبات " + s + " ثانیه طول کشید.", regLater: "ثبت دو دقیقه‌ی دیگر دوباره امتحان می‌شود", regFail: "ثبت ناموفق بود؛ دو دقیقه‌ی دیگر دوباره امتحان می‌شود",
+      polls: "نظرسنجی‌ها", back: "بازگشت", loading: "خواندن نظرسنجی‌ها از دفتر کل عمومی…", noPolls: "هنوز نظرسنجی‌ای نیست.",
+      gOpen: "باز، هنوز پاسخ نداده‌اید", gAnswered: "پاسخ داده‌اید، هنوز باز (می‌توانید پاسخ را عوض کنید)", gDone: "پایان‌یافته",
+      closes: (d) => "پایان: " + d, closed: (d) => "بسته شد: " + d, notOpen: (d) => "شروع: " + d,
+      unverified: "متن این نظرسنجی با دفتر کل تطبیق داده نشد، پس نشان داده نمی‌شود.",
+      recordedAs: (o) => "پاسخ ثبت‌شده‌ی شما: " + o + " (فقط روی همین گوشی دیده می‌شود)", recNone: "هنوز پاسخ نداده‌اید.",
+      recForeign: "برای این عضویت پاسخی ثبت شده، ولی با رمز این عضویت ساخته نشده است؛ پس این‌جا قابل تغییر نیست.",
+      choose: "اول یک پاسخ انتخاب کنید.", same: "این همان پاسخ ثبت‌شده‌ی شماست.", send: "فرستادن پاسخ", change: "تغییر پاسخ",
+      proving: "ساختن اثبات در همین مرورگر (چند ثانیه)…", sending: "فرستادن از طریق سرویس واسطه…", confirming: "منتظر دفتر کل عمومی (تا یک دقیقه)…",
+      voted: "روی دفتر کل عمومی ثبت شد و به همان پاسخی باز می‌شود که انتخاب کردید.", notYet: "فرستاده شد، ولی هنوز در بلاک نیامده. یک دقیقه‌ی دیگر نظرسنجی را دوباره باز کنید.",
+      differs: "پاسخ ثبت‌شده با انتخاب شما یکی نیست.", late: "این عضویت بعد از شروع این نظرسنجی صادر شده است.", notEligible: "قواعد این نظرسنجی شامل این عضویت نمی‌شود.",
+      notRegistered: "عضویت شما هنوز روی دفتر کل عمومی ثبت نشده است؛ این صفحه را چند دقیقه باز نگه دارید.",
+      waitCount: "بسته شد؛ منتظر شمارش.", withheld: "بسته شد؛ نتیجه منتشر نشد.",
+      took: (v, n, pct) => v + " نفر از " + n + " عضو شرکت کردند (" + pct + "٪)", changes: (c) => "پاسخ‌های عوض‌شده: " + c,
+      counted: (o) => "پاسخ شما شمرده شد: " + o + " (فقط روی همین گوشی دیده می‌شود)", proofTime: (s) => " ساختن اثبات " + s + " ثانیه طول کشید.",
     },
   };
   let lang = (new URLSearchParams(location.search).get("lang") || (navigator.language || "en")).startsWith("fa") ? "fa" : "en";
@@ -336,7 +364,7 @@
     if (regTimer) clearTimeout(regTimer);
     const o = open_; if (!o) return;
     const m = o.m;
-    if (m.registered) return $("reg").textContent = t("regDone");
+    if (m.registered) { $("pollsBtn").hidden = false; return $("reg").textContent = t("regDone"); }
     const wait = Number(m.registerAfter || 0) - Date.now();
     if (wait > 0) { $("reg").textContent = t("regWait", Math.ceil(wait / 60000)); regTimer = setTimeout(registerWhenDue, Math.min(wait, 60000)); return; }
     if (regBusy) return;
@@ -345,11 +373,197 @@
       const ms = rec.ms; delete rec.ms;
       m.registered = rec;
       await keep(JSON.stringify(m), o.pw);
-      $("reg").textContent = t("regDone") + t("regTime", (ms / 1000).toFixed(1));
+      $("reg").textContent = t("regDone") + t("regTime", (ms / 1000).toFixed(1)); $("pollsBtn").hidden = false;
     }).catch((e) => {
       $("reg").textContent = (e instanceof NotReady ? t("regLater") : t("regFail")) + " (" + (e.message || e) + ")";
       regTimer = setTimeout(registerWhenDue, 120000);
     }).finally(() => { regBusy = false; });
+  }
+
+  // ---- the polls and answering (part 2b), as PollsActivity.kt and VoteActivity.kt on Android.
+  // Everything that decides what the browser encrypts, proves or shows is read from the
+  // contracts; the relay supplies only the poll texts (accepted only if their Keccak-256 is the
+  // poll's metadataHash) and the public lists of members and revocations, checked against the
+  // roots read from the chain. There is no face check before a ballot on this path (Decision #82).
+  const PSEL = { getPoll: "1a8cbcaa", contextHash: "2a9fdb1b", revocation: "8597a9c3", root: "ebf0c717", ballots: "ff3aa422",
+    getResult: "995e4339", distinctVoters: "bf1be786", totalSubmissions: "78850c68" };
+  const STATES = ["None", "Open", "Published", "Final", "Withheld", "Rejected"];
+  const BALLOT = { wasm: "../phone-bench/ballot.wasm", zkey: "../ballot-circuit/setup/ballot_test.zkey", vkey: "../ballot-circuit/setup/vkey_test.json" };
+  const hexw = (x) => x.toString(16).padStart(64, "0");
+  async function chainPoll(pollId) {
+    const w = await ethCall(POLLS, PSEL.getPoll + word(pollId));
+    if (w.length < 20) throw new Error("unexpected poll record");
+    const ctx = (await ethCall(POLLS, PSEL.contextHash + word(pollId)))[0];
+    return { pollId: String(pollId), PK: [String(w[4]), String(w[5])], policy: { maxBirthDay: String(w[6]), minBirthDay: String(w[7]), minExpiryMonth: String(w[8]), requiredNat: String(w[9]) },
+      maxRevotes: Number(w[10]), openTime: String(w[11]), closeTime: String(w[12]), metadataHash: hexw(w[13]), state: STATES[Number(w[19])] || String(w[19]), ctxHash: String(ctx) };
+  }
+  async function slot(pollId, nf) {
+    const w = await ethCall(POLLS, PSEL.ballots + word(pollId) + word(nf));
+    return { ballotHash: hexw(w[0]).slice(0, 56), count: Number(w[1]) };
+  }
+  const relayGet = async (path) => { const r = await fetch(RELAY + path); const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || "the relay answered " + r.status); return j; };
+  const textOf = (txt) => (txt ? txt[lang] || txt.en : null);
+  // local time as yyyy-MM-dd HH:mm, as on Android
+  const when = (sec) => { const d = new Date(Number(sec) * 1000), z = (n) => String(n).padStart(2, "0");
+    return "\u2066" + d.getFullYear() + "-" + z(d.getMonth() + 1) + "-" + z(d.getDate()) + " " + z(d.getHours()) + ":" + z(d.getMinutes()) + "\u2069"; };
+
+  async function showPolls() {
+    const o = open_; if (!o) return;
+    show("s-polls"); $("plist").innerHTML = ""; say(t("loading"));
+    if (!o.m.registered) return say(t("notRegistered"), "no");
+    try {
+      const r = await relayGet("/polls");
+      if (String(r.polls).toLowerCase() !== POLLS.toLowerCase()) throw new Error("the relay serves another polls contract than this page's");
+      const items = [], now = Date.now() / 1000;
+      for (const e of r.entries || []) {
+        const p = await chainPoll(e.pollId);
+        if (p.state === "None" || PoOBallot.keccakText(e.textJson || "") !== p.metadataHash) continue;   // not the poll's text: not listed
+        const txt = textOf(JSON.parse(e.textJson));
+        const nf = PoOBallot.nullifier(p.pollId, o.m.member.s);
+        const answered = (await slot(p.pollId, nf)).count > 0;
+        items.push({ p, question: txt.question, answered, open: p.state === "Open" && now < Number(p.closeTime) });   // as PollsActivity: not yet open counts as open
+      }
+      say("");
+      if (!items.length) return say(t("noPolls"));
+      const groups = [["gOpen", items.filter((i) => i.open && !i.answered)], ["gAnswered", items.filter((i) => i.open && i.answered)], ["gDone", items.filter((i) => !i.open)]];
+      for (const [g, list] of groups) {
+        if (!list.length) continue;
+        const h = document.createElement("h3"); h.textContent = t(g); $("plist").appendChild(h);
+        for (const i of list) {
+          const b = document.createElement("button"); b.className = "row";
+          const q = document.createElement("div"); q.textContent = i.question;
+          const d = document.createElement("div"); d.className = "note";
+          d.textContent = i.open ? t("closes", when(i.p.closeTime)) : Number(i.p.openTime) > now ? t("notOpen", when(i.p.openTime)) : t("closed", when(i.p.closeTime));
+          b.append(q, d); b.onclick = () => showPoll(i.p.pollId); $("plist").appendChild(b);
+        }
+      }
+    } catch (e) { say(t("error") + (e.message || e), "no"); }
+  }
+
+  // The poll as the browser may rely on it (verifiedState in VoteActivity.kt).
+  async function verifiedState(pollId, nf) {
+    const p = await chainPoll(pollId);
+    if (p.state === "None") throw new Error("no such poll");
+    const identity = await address(POLLS, SEL.identity), revAddr = await address(POLLS, PSEL.revocation);
+    const n = Number((await ethCall(identity, SEL.leafCount))[0]);
+    const idRoot = String((await ethCall(identity, PSEL.root))[0]), revRoot = String((await ethCall(revAddr, PSEL.root))[0]);
+    const b = await slot(pollId, nf);
+    const closedNow = p.state !== "Open" || Date.now() / 1000 >= Number(p.closeTime);
+    let stats = null, result = null;
+    if (closedNow) stats = { voters: Number((await ethCall(POLLS, PSEL.distinctVoters + word(pollId)))[0]), submissions: Number((await ethCall(POLLS, PSEL.totalSubmissions + word(pollId)))[0]), members: n };
+    if (p.state === "Final") result = (await ethCall(POLLS, PSEL.getResult + word(pollId))).slice(0, 4).map(Number);
+    const s = await relayGet("/state?poll=" + pollId);
+    if (String(s.polls).toLowerCase() !== POLLS.toLowerCase()) throw new Error("the relay serves another polls contract than this page's");
+    const all = s.identity.leaves;
+    if (all.length < n) throw new Error("the relay's list of members is behind the ledger; try again in a minute");
+    const textJson = s.text && s.text.textJson || "";
+    const text = textJson && PoOBallot.keccakText(textJson) === p.metadataHash ? JSON.parse(textJson) : null;
+    return { p, identity: { root: idRoot, leaves: all.slice(0, n) }, revocation: { root: revRoot, revoked: s.revocation.revoked }, ballot: b, text, stats, result };
+  }
+
+  let cur = null;   // {pollId, nf, st, recorded}
+  async function showPoll(pollId) {
+    const m = open_.m;
+    show("s-poll"); $("pq").textContent = ""; $("popts").innerHTML = ""; $("prec").textContent = ""; $("pres").innerHTML = ""; $("psend").hidden = true; $("pinfo").textContent = "";
+    say(t("loading"));
+    try {
+      const nf = PoOBallot.nullifier(pollId, m.member.s);
+      const st = await verifiedState(pollId, nf);
+      const rec = st.ballot.count > 0 ? PoOBallot.recorded({ member: m.member, poll: st.p, count: st.ballot.count, ballotHash: st.ballot.ballotHash }) : null;
+      cur = { pollId, nf, st, rec };
+      render();
+      say("");
+    } catch (e) { say(t("error") + (e.message || e), "no"); }
+  }
+  function render() {
+    const { st, rec } = cur, p = st.p, txt = textOf(st.text);
+    const opts = txt ? txt.options : [1, 2, 3, 4].map((i) => "#" + i);
+    $("pq").textContent = txt ? txt.question : t("unverified");
+    const now = Date.now() / 1000, open = p.state === "Open" && now < Number(p.closeTime);
+    const mine = rec && rec.choice !== null ? rec.choice : null;
+    if (!open) return renderResult(opts, mine);
+    $("pinfo").textContent = now < Number(p.openTime) ? t("notOpen", when(p.openTime)) : t("closes", when(p.closeTime));
+    $("prec").textContent = mine !== null ? t("recordedAs", opts[mine]) : st.ballot.count > 0 ? t("recForeign") : t("recNone");
+    if (!txt || now < Number(p.openTime) || (st.ballot.count > 0 && mine === null)) return;
+    opts.forEach((o, i) => {
+      const l = document.createElement("label"); l.className = "opt";
+      const r = document.createElement("input"); r.type = "radio"; r.name = "opt"; r.value = i; r.checked = i === mine;
+      l.append(r, document.createTextNode(" " + o)); $("popts").appendChild(l);
+    });
+    $("psend").textContent = st.ballot.count > 0 ? t("change") : t("send"); $("psend").hidden = false;
+  }
+  function renderResult(opts, mine) {
+    const { st } = cur, box = $("pres");
+    $("pinfo").textContent = t("closed", when(st.p.closeTime));
+    if (st.result) {
+      const total = st.result.reduce((a, x) => a + x, 0), top = Math.max(...st.result);
+      st.result.slice(0, opts.length).forEach((n, i) => {
+        const pct = total ? Math.round(100 * n / total) : 0;
+        const row = document.createElement("div"); row.className = "bar" + (total && n === top ? " lead" : "");
+        row.innerHTML = '<div class="bl"><span></span><span></span></div><div class="bt"><div></div></div>';
+        row.querySelector(".bl span").textContent = opts[i]; row.querySelector(".bl span + span").textContent = pct + "% (" + n + ")";
+        row.querySelector(".bt div").style.width = pct + "%"; box.appendChild(row);
+      });
+      if (mine !== null) { const c = document.createElement("p"); c.className = "ok"; c.textContent = t("counted", opts[mine]); box.appendChild(c); }
+    } else { const w = document.createElement("p"); w.textContent = st.p.state === "Open" ? t("waitCount") : t("withheld"); box.appendChild(w); }
+    if (st.stats) {
+      const s = st.stats, pct = s.members ? Math.round(100 * s.voters / s.members) : 0;
+      const n = document.createElement("p"); n.className = "note"; n.textContent = t("took", s.voters, s.members, pct) + " · " + t("changes", Math.max(0, s.submissions - s.voters)); box.appendChild(n);
+    }
+  }
+
+  let casting = false;
+  async function cast() {
+    const sel = document.querySelector('input[name="opt"]:checked');
+    if (!sel) return say(t("choose"), "no");
+    const choice = Number(sel.value), m = open_.m;
+    if (cur.rec && cur.rec.choice === choice) return say(t("same"), "no");
+    if (casting) return;
+    casting = true; $("psend").disabled = true;
+    try {
+      const st = await verifiedState(cur.pollId, cur.nf);   // fresh roots and count from the chain
+      if (!st.text) throw new Error(t("unverified"));
+      const p = st.p, count = st.ballot.count;
+      const rec = count > 0 ? PoOBallot.recorded({ member: m.member, poll: p, count, ballotHash: st.ballot.ballotHash }) : null;
+      if (rec && rec.choice === null) throw new Error(t("recForeign"));
+      say(t("proving"));
+      const idPath = PoOBallot.identityPath({ leaves: st.identity.leaves, leaf: m.registered.leaf, idRoot: st.identity.root });
+      const rev = PoOBallot.revocation({ revoked: st.revocation.revoked, rn: m.credential.rn, revRoot: st.revocation.root });
+      let built;
+      try {
+        built = PoOBallot.ballotInput({ member: m.member, attrs: m.attrs, credential: m.credential, choice, revision: count, idPath, rev,
+          poll: { pollId: p.pollId, PK: p.PK, idRoot: st.identity.root, revRoot: st.revocation.root, ctxHash: p.ctxHash, openTime: p.openTime, policy: p.policy } });
+      } catch (e) {
+        const msg = e.message || "";
+        throw new Error(/issued after/.test(msg) ? t("late") : /age range|policy/.test(msg) ? t("notEligible") : msg);
+      }
+      if (built.nf !== cur.nf) throw new Error("nullifier mismatch");
+      const t0 = Date.now();
+      const { proof, publicSignals } = await snarkjs.groth16.fullProve(built.input, BALLOT.wasm, BALLOT.zkey);
+      const vk = await (await fetch(BALLOT.vkey)).json();
+      if (!(await snarkjs.groth16.verify(vk, publicSignals, proof)) || publicSignals[1] !== cur.nf || publicSignals[2] !== st.identity.root) throw new Error("π_vote did not verify in this browser");
+      const ms = Date.now() - t0;
+      const b = proof.pi_b;
+      const body = { pollId: p.pollId, nf: cur.nf, idRoot: st.identity.root, ct: built.ct, prev: rec ? rec.ct : new Array(16).fill("0"),
+        a: proof.pi_a.slice(0, 2), b: [[b[0][1], b[0][0]], [b[1][1], b[1][0]]], c: proof.pi_c.slice(0, 2) };
+      say(t("sending"));
+      const r = await fetch(RELAY + "/", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(j.error || "the relay answered " + r.status);
+      say(t("confirming"));
+      let mine = null;
+      for (let i = 0; i < 20 && !mine; i++) {
+        await new Promise((ok) => setTimeout(ok, 4000));
+        let sl; try { sl = await slot(p.pollId, cur.nf); } catch (e) { continue; }
+        if (sl.count <= count) continue;
+        mine = PoOBallot.recorded({ member: m.member, poll: p, count: sl.count, ballotHash: sl.ballotHash });
+      }
+      if (!mine) return say(t("notYet"), "no");
+      cur.st = await verifiedState(cur.pollId, cur.nf).catch(() => cur.st); cur.rec = mine;
+      $("popts").innerHTML = ""; render();
+      say(mine.choice === choice ? t("voted") + t("proofTime", (ms / 1000).toFixed(1)) : t("differs"), mine.choice === choice ? "ok" : "no");
+    } catch (e) { say(t("error") + (e.message || e), "no"); }
+    finally { casting = false; $("psend").disabled = false; }
   }
 
   async function openHere() {
@@ -370,9 +584,13 @@
     $("lang").onclick = () => { lang = lang === "fa" ? "en" : "fa"; texts(); };
     $("go").onclick = enrol;
     $("unlock").onclick = openHere;
+    $("pollsBtn").onclick = showPolls;
+    $("pback").onclick = () => { if (open_) { show("s-done"); say(""); } };
+    $("pback2").onclick = showPolls;
+    $("psend").onclick = cast;
     $("forget").onclick = () => { if (confirm(t("forgetSure"))) { localStorage.removeItem(STORE); show("s-start"); } };
     show(localStorage.getItem(STORE) ? "s-here" : "s-start");
   });
   // for tests
-  window.PoOiPhone = { newMember, memberNumber, seal, open, be32, regInput, register };
+  window.PoOiPhone = { newMember, memberNumber, seal, open, be32, regInput, register, openForTest: (m, pw) => finish(m, "", pw) };
 })();

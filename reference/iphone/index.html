@@ -26,6 +26,15 @@
   .card .row { display:flex; justify-content:space-between; border-top:1px solid rgba(255,255,255,.25); padding:6px 0; }
   .card .row span:first-child { opacity:.8; }
   .num { border:1px dashed var(--teal); border-radius:12px; padding:12px; margin:12px 0; text-align:center; }
+  [hidden] { display:none !important; }
+  h2 { font-size:18px; margin:12px 0 4px; } h3 { font-size:15px; color:var(--muted); margin:18px 0 6px; }
+  button.row { background:#fff; color:var(--ink); border:1px solid var(--line); text-align:start; font-weight:400; margin:8px 0; padding:12px 14px; }
+  button.row div:first-child { font-weight:700; }
+  button.plain2 { background:#fff; color:var(--teal); border:1px solid var(--line); font-weight:400; font-size:15px; }
+  label.opt { display:block; border:1px solid var(--line); border-radius:12px; padding:12px 14px; margin:8px 0; font-size:16px; }
+  label.opt input { display:inline; width:auto; margin:0; margin-inline-end:10px; padding:0; accent-color:var(--teal); transform:scale(1.2); vertical-align:middle; }
+  .bar { margin:10px 0; } .bl { display:flex; justify-content:space-between; font-size:15px; }
+  .bt { background:#eef2f2; border-radius:6px; height:10px; overflow:hidden; } .bt div { background:#9ab; height:10px; } .bar.lead .bt div { background:var(--teal); } .bar.lead .bl { font-weight:700; }
   .num code { display:block; direction:ltr; font-size:18px; font-weight:700; letter-spacing:1px; margin:4px 0; }
 </style>
 </head>
@@ -70,7 +79,24 @@
     <p class="note" id="c-note"></p>
     <p id="reg" class="note"></p>
     <div class="num"><div id="n-label"></div><code id="n-value"></code><div class="note" id="n-note"></div></div>
+    <button id="pollsBtn" data-t="polls" hidden></button>
     <button class="plain" id="forget" data-t="forget"></button>
+  </section>
+
+  <section id="s-polls" hidden>
+    <h2 data-t="polls"></h2>
+    <div id="plist"></div>
+    <button class="plain2" id="pback" data-t="back"></button>
+  </section>
+
+  <section id="s-poll" hidden>
+    <h2 id="pq"></h2>
+    <p class="note" id="pinfo"></p>
+    <div id="popts"></div>
+    <p id="prec" class="note"></p>
+    <div id="pres"></div>
+    <button id="psend" hidden></button>
+    <button class="plain2" id="pback2" data-t="back"></button>
   </section>
 
   <div id="status"></div>
@@ -80,6 +106,7 @@
 <script src="../app/web/check.js"></script>
 <script src="lib.min.js"></script>
 <script src="../phone-bench/snarkjs.min.js"></script>
+<script src="ballot.js"></script>
 <script src="iphone.js"></script>
 </body>
 </html>

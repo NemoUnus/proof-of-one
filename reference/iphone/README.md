@@ -26,14 +26,27 @@ As `Registration.kt` on Android. At the random moment `registerAfter` (1 to 10 m
 
 A membership restored from Android that was already registered there is recognised by the relay (`alreadyRegistered`) and found on the chain.
 
-`registration.wasm` is the circuit's witness generator, compiled from `reference/enrolment-circuit/circuits/registration.circom` with circom 2.2.2 (`circom circuits/registration.circom --wasm --O2 -l node_modules`). The proving key is the committed `registration_test.zkey`; a proof made with this file and that key verifies with `vkey_test.json` (checked on 3 December 2026, in Node and in Chromium, with `scripts/reg-vector.js`'s vector: the browser's inputs are identical to the vector's, proof 2.3 s).
+`registration.wasm` is the circuit's witness generator, compiled from `reference/enrolment-circuit/circuits/registration.circom` with circom 2.2.2 (`circom circuits/registration.circom --wasm --O2 -l node_modules`). The proving key is the committed `registration_test.zkey`; a proof made with this file and that key verifies with `vkey_test.json` (checked on 3 December 2026, in Node and in Chromium, with `scripts/reg-vector.js`'s vector: the browser's inputs are identical to the vector's, proof 2.3 s). **On the founder's iPhone, 3 December 2026: the membership restored from Android was registered from Safari; the proof took 4.6 s.**
 
-Part 2b (the polls and voting in the browser) is not built yet.
+## Part 2b: the polls and answering (Decision #62)
+
+As `PollsActivity.kt` and `VoteActivity.kt` on Android. Once the membership is registered, the card screen shows **Polls**:
+
+- **The list**, in three groups (open and not answered; answered and still open; finished). The relay supplies the poll texts (`GET /polls`); a poll is listed only if the Keccak-256 of its exact text is the poll's `metadataHash` read from the contract. Whether an answer is recorded comes from the contract's ballot slot for the member's nullifier.
+- **A poll**: its tally key, times, policy and context hash, the newest identity root and leaf count and the revocation root are read from the contracts; the relay's lists of members and revocations (`GET /state`) are checked against those roots. The recorded answer is found from the ballot hash alone (`recorded`): the ballot's random values come from the member's secret, so a restored membership finds its answer.
+- **Answering**: π_vote is proved in the browser (snarkjs, `../phone-bench/ballot.wasm`, `ballot_test.zkey`) and verified there, sent through the relay, and read back from the chain until it opens to the answer chosen. A changed answer hands the replaced ballot to the contract.
+- **A finished poll** shows the counts the contract accepted with a proof of the count (`getResult`), the participation statistics, and whether this member's answer is counted (shown on this phone only).
+
+`ballot.js` is a port of `native-prover/src/ballot.rs` (identity path for any root the registry held, non-revocation witness, π_vote's inputs, nullifier, recorded answer). Checked on 3 December 2026 against `ballot-circuit/scripts/vote-vector.js`: the path for a root taken before a later registration, the revocation witness, all inputs and the nullifier are identical to the vector's; a late member and a revoked member are refused; the recorded answer (revision 3, option 2) is found; the proof verifies (Chromium, about 5 s). The whole flow (list, first answer, changed answer, finished poll with result) was run against a stood-in chain and relay.
+
+**Difference from Android:** there is no face check before a ballot on this path (Android compares the face with the chip photo's template on the phone; the iPhone path has no template, Decision #82).
 
 ## Files
 
 - `index.html`, `iphone.js`: the page. English and Persian texts; the other six languages before volunteers.
-- `lib.min.js`: Poseidon (`poseidon-lite` 0.3.0, MIT) and Argon2id (`hash-wasm` 4.12.0, MIT), bundled with esbuild 0.21.5 as `globalThis.PoOLib = { poseidon2, poseidon4, argon2id }`.
+- `lib.min.js`: Poseidon (`poseidon-lite` 0.3.0, MIT), Argon2id (`hash-wasm` 4.12.0, MIT) and Keccak-256 (`@noble/hashes` 1.4.0, MIT), bundled with esbuild 0.21.5 as `globalThis.PoOLib = { poseidon2, poseidon3, poseidon4, poseidon5, poseidon6, poseidon10, argon2id, keccak_256 }`.
+- `ballot.js`: the ballot operations (part 2b). `registration.wasm`: π_reg's witness generator (part 2a).
+- It also loads `../phone-bench/snarkjs.min.js` (snarkjs, GPL-3.0) and the circuits' files from `../phone-bench/` and `../ballot-circuit/setup/`, `../enrolment-circuit/setup/`.
 - It also loads `../app/web/check.js` (Baby Jubjub) and `../iphone-zkpassport-test/zkp.min.js` (`@zkpassport/sdk` 0.22.0, Apache-2.0).
 
 ## Checked (3 December 2026, Chromium, service and ZKPassport stood in)
