@@ -34,7 +34,6 @@ import android.text.InputType
 import android.util.Base64
 import android.view.View
 import android.view.WindowManager
-import android.net.Uri
 import android.widget.Button
 import android.widget.CheckBox
 import android.widget.EditText
@@ -140,23 +139,43 @@ class EnrolActivity : Activity() {
         pg.bottom.addView(Ui.primary(this, t("back")) { finish() })
     }
 
-    // ---- step 3: information and consent (docs/pilot/consent-v0.7*.md; Decision #57, point 4)
+    // ---- step 3: information and consent (docs/pilot/consent-v0.8-summary*.md; Decision #57, point 4).
+    // Consent is given on the summary; the full text (consent-v0.8*.md, turned into blocks by
+    // docs/pilot/consent-blocks.mjs) is shown in the app, so that reading it needs no browser.
     private fun consent() {
         page = P.CONSENT; clear()
         val pg = Ui.page(this, t("consentStep"), 3) { menu() }
         pg.content.addView(Ui.body(this, t("enrolIntro")))
         val card = Ui.card(this, tint = true)
         card.addView(Ui.body(this, t("consentSummary")))
-        card.addView(Ui.secondary(this, t("consentRead")) {
-            val f = if (L10n.lang == "fa") "consent-v0.7-fa.md" else "consent-v0.7.md"
-            Profiles.Away.outside = true   // reading takes more than the short limit (review S1)
-            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/NemoUnus/proof-of-one/blob/main/docs/pilot/$f")))
-        })
+        card.addView(Ui.secondary(this, t("consentRead")) { fullText() })
         pg.content.addView(card)
         val next = Ui.primary(this, t("next")) { if (consentOk) face() }
         pg.content.addView(Ui.check(this, t("consentAgree")) { on -> consentOk = on; Ui.enable(next, on) }.apply { isChecked = consentOk })
         Ui.enable(next, consentOk)
         pg.bottom.addView(next)
+    }
+
+    // The full information text, in Persian or in English (the other languages have only the summary
+    // translated so far).
+    private fun fullText() {
+        page = P.CONSENT; clear()
+        val pg = Ui.page(this, t("consentRead"), 3) { menu() }
+        val f = if (L10n.lang == "fa") "consent-v0.8-fa.json" else "consent-v0.8-en.json"
+        val blocks = org.json.JSONArray(assets.open(f).bufferedReader().use { it.readText() })
+        for (i in 0 until blocks.length()) {
+            val b = blocks.getJSONObject(i)
+            when (b.getString("t")) {
+                "h" -> pg.content.addView(Ui.heading(this, b.getString("s")))
+                "p" -> pg.content.addView(Ui.body(this, b.getString("s")))
+                "li" -> pg.content.addView(Ui.body(this, (if (b.has("n")) b.getString("n") + ". " else "• ") + b.getString("s")))
+                "row" -> pg.content.addView(Ui.card(this).apply {
+                    addView(Ui.heading(this@EnrolActivity, b.getString("a")))
+                    addView(Ui.body(this@EnrolActivity, b.getString("b")))
+                })
+            }
+        }
+        pg.bottom.addView(Ui.primary(this, t("back")) { consent() })
     }
 
     // ---- step 4: the face check, on the phone only
@@ -502,7 +521,7 @@ class EnrolActivity : Activity() {
         start?.let { Ui.enable(it, false) }
         busy(true)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        val log = mutableListOf("Proof of One pilot enrolment v0.20", "consent: information text v0.7 read and agreed",
+        val log = mutableListOf("Proof of One pilot enrolment v0.21", "consent: summary v0.8 read and agreed",
             "face check: passed on the phone (similarity %.1f, threshold %.2f, %d selfie%s); no face data sent".format(
                 java.util.Locale.ROOT, faceSim, FaceMatcher.THRESHOLD, faceTries, if (faceTries == 1) "" else "s"))
         fun step(s: String) = runOnUiThread { status?.let { Ui.say(it, s) } }

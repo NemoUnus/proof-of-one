@@ -6,6 +6,8 @@ Address: `https://nemounus.github.io/proof-of-one/reference/iphone/` (add `?lang
 
 ## What it does
 
+0. The volunteer reads the consent summary v0.8 (Decision #89) and ticks the box before anything starts; the full text is shown in the page (`consent-v0.8-*.json`, made from `docs/pilot/consent-v0.8*.md` by `docs/pilot/consent-blocks.mjs`).
+
 1. The page makes the member's secrets in the browser, exactly as the Android app does (`newMember` in `enrolment-circuit/src/enrolment.js`): `s`, `salt`, `ρ`; `idc = H(s·Base8)`, `cm = H(4, idc, salt, ρ)`, `cn = H(3, ρ)`. Only `cm` leaves the browser.
 2. It opens a session on the enrolment service (`POST /session {via:"zkp"}`; 30 minutes, as reading the chip and proving took about ten minutes in the first real test) and asks the ZKPassport app for the project's query (`reference/zkp-verifier/src/policy.js`): chip read only, age 18 or over, strict face match, the eight disclosed fields, and `custom_data = SHA-256("PoO-zkp-bind-v1:" + cm + ":" + challenge)`.
 2a. When the proofs arrive, the page asks for the password: a new one, or the backup's password if the passport is already a member. Nothing is sent to the service before that, so a new membership is never made without its backup.

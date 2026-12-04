@@ -29,6 +29,8 @@
   // ---- texts (English and Persian for the founder's tests; all eight languages before volunteers)
   const T = {
     en: {
+      consentStep: "Information and consent", consentSummary: "This pilot tests an open-source, non-commercial polling system: each real person answers once, nobody can see who answered what, and anyone can check the count. About 100 volunteers try it with their own passport. The questions are harmless, everything runs on a test network, and taking part is voluntary and free.\n• The software has not yet been reviewed by independent experts and may contain mistakes. Finding them is part of the pilot's purpose.\n• On Android, the app reads your passport's chip and takes a selfie. On an iPhone, you use a web page and the free ZKPassport app. Then you choose a password and answer the polls.\n• On Android, your passport data and your face never leave your phone. On an iPhone, your name, date of birth, sex, nationality and passport number pass through the pilot's services for a moment and are not stored. The ZKPassport app is made by a company separate from this project; it keeps a list of verifications on your phone that you can delete.\n• Only a few random-looking codes, to stop a second enrolment, and an encrypted backup of your membership are kept. All of it is deleted at the latest 30 days after the pilot ends. Your answers are encrypted, and nobody can read them.\n• Do not lose your password: nobody, not even the project, can recover it. With your passport and your password you can open your membership on another phone, Android or iPhone. Whoever knows your password can see your answers.\n• Keep the pilot private: do not talk about it outside the group, do not send screenshots, and do not give your member number to anyone.\n• If the internet is restricted where you are, use a VPN throughout the pilot.\n• You can stop at any time, without giving a reason.",
+      consentRead: "Read the full text", consentAgree: "I am 18 or older, the passport is my own, I have read this summary, and I take part voluntarily.", consentFirst: "Please read the summary and tick the box first.",
       title: "Proof of One on iPhone (test)",
       intro: "Join with your passport and the free ZKPassport app. Your membership stays in this browser, and an encrypted copy on the service lets you restore it with your passport and password, here or in the Android app.",
       warn: "Test only. The passport fields (name, birth date, sex, nationality, passport number) pass through ZKPassport's relay and, for one moment, through our service; they are never stored.",
@@ -67,7 +69,9 @@
       counted: (o) => "Your answer is counted: " + o + " (shown on this phone only)", proofTime: (s) => " The proof took " + s + " s.",
     },
     fa: {
-      title: "Proof of One روی آیفون (آزمایشی)",
+      consentStep: "اطلاعات و رضایت", consentSummary: "این پروژه یک سامانه‌ی متن‌باز و غیرتجاری برای نظرسنجی است که در آن هر انسان واقعی فقط یک بار پاسخ می‌دهد، هیچ‌کس نمی‌بیند چه کسی چه پاسخی داده، و هر کسی می‌تواند شمارش را بررسی کند. در این آزمایش حدود ۱۰۰ داوطلب کل مراحل را با پاسپورت خودشان امتحان می‌کنند. پرسش‌ها بی‌خطرند، همه چیز روی یک شبکه‌ی آزمایشی است، و شرکت داوطلبانه و رایگان است.\n• نرم‌افزار هنوز توسط کارشناسان مستقل بازبینی نشده است و ممکن است اشتباه داشته باشد. پیدا کردن همین اشتباه‌ها بخشی از هدف آزمایش است.\n• در اندروید، برنامه تراشه‌ی پاسپورت را می‌خواند و یک سلفی می‌گیرد. در آیفون، از یک صفحه‌ی وب و برنامه‌ی رایگان ZKPassport استفاده می‌کنید. بعد یک رمز انتخاب می‌کنید و به نظرسنجی‌ها پاسخ می‌دهید.\n• در اندروید، اطلاعات پاسپورت و چهره‌ی شما از گوشی بیرون نمی‌رود. در آیفون، نام، تاریخ تولد، جنسیت، ملیت و شماره‌ی پاسپورت برای یک لحظه از سرویس‌های آزمایش می‌گذرد و ذخیره نمی‌شود. سازنده‌ی برنامه‌ی ZKPassport شرکتی جدا از این پروژه است. این برنامه فهرستی از تأییدها روی گوشی نگه می‌دارد که می‌توانید پاکش کنید.\n• فقط چند کد تصادفی‌نما برای جلوگیری از ثبت‌نام دوباره، و یک نسخه‌ی پشتیبان رمزدار از عضویت شما نگه داشته می‌شود. همه‌ی این‌ها حداکثر ۳۰ روز پس از پایان آزمایش پاک می‌شود. پاسخ‌های شما رمزنگاری‌شده‌اند و هیچ‌کس نمی‌تواند آن‌ها را بخواند.\n• رمزتان را گم نکنید: هیچ‌کس، حتی پروژه، نمی‌تواند آن را بازیابی کند. با پاسپورت و رمزتان می‌توانید عضویت را روی گوشی دیگری، اندروید یا آیفون، باز کنید. هر کس رمزتان را بداند می‌تواند پاسخ‌هایتان را ببیند.\n• آزمایش را خصوصی نگه دارید: بیرون از گروه درباره‌اش صحبت نکنید، اسکرین‌شات نفرستید، و شماره‌ی عضویت‌تان را به کسی ندهید.\n• اگر اینترنت جایی که هستید محدود است، در کل آزمایش از VPN استفاده کنید.\n• هر وقت خواستید می‌توانید کنار بکشید، بدون این‌که دلیلی بگویید.",
+      consentRead: "خواندن متن کامل", consentAgree: "۱۸ سال یا بیشتر دارم، پاسپورت مال خودم است، این خلاصه را خوانده‌ام، و داوطلبانه شرکت می‌کنم.", consentFirst: "لطفاً اول خلاصه را بخوانید و تیک موافقت را بزنید.",
+      title: "نسخه‌ی آیفون (آزمایشی)",
       intro: "با پاسپورت و برنامه‌ی رایگان ZKPassport عضو شوید. عضویت در همین مرورگر می‌ماند و یک نسخه‌ی رمزدار روی سرویس هست که با پاسپورت و رمز، همین‌جا یا در برنامه‌ی اندروید، بازیابی‌اش می‌کند.",
       warn: "فقط برای آزمایش. مشخصات پاسپورت (نام، تاریخ تولد، جنسیت، ملیت، شماره‌ی پاسپورت) از «پل» ZKPassport و برای یک لحظه از سرویس ما رد می‌شود و هرگز ذخیره نمی‌شود.",
       pw: "کار ZKPassport تمام شد. حالا یک رمز انتخاب کنید (دست‌کم ۸ نویسه). این رمز عضویت را همین‌جا باز می‌کند و روی گوشی دیگر بازیابی می‌کند و قابل جایگزینی نیست. اگر این پاسپورت قبلاً عضو شده است (همین‌جا یا در برنامه‌ی اندروید)، رمز همان عضویت را بنویسید.",
@@ -206,6 +210,7 @@
   // password is asked once ZKPassport has finished and before anything is sent to the service,
   // so a new membership is never made without its backup.
   async function enrol() {
+    if (!$("agree").checked) return say(t("consentFirst"), "no");   // consent on the summary v0.8 (docs/pilot/consent-v0.8-summary*.md)
     $("go").disabled = true; say(t("making"));
     try {
       const info = (await api("GET", "/info")).body;
@@ -613,6 +618,25 @@
     finally { casting = false; $("psend").disabled = false; }
   }
 
+  // The full information text (docs/pilot/consent-v0.8*.md, turned into blocks by
+  // docs/pilot/consent-blocks.mjs), in Persian or in English, shown in the page.
+  async function showFull() {
+    show("s-full"); const box = $("fullText"); box.innerHTML = ""; say(t("making"));
+    try {
+      const blocks = await (await fetch("consent-v0.8-" + (lang === "fa" ? "fa" : "en") + ".json?v=229")).json();
+      box.dir = lang === "fa" ? "rtl" : "ltr";
+      for (const b of blocks) {
+        let e;
+        if (b.t === "h") { e = document.createElement("h3"); e.textContent = b.s; }
+        else if (b.t === "p") { e = document.createElement("p"); e.textContent = b.s; }
+        else if (b.t === "li") { e = document.createElement("p"); e.textContent = (b.n ? b.n + ". " : "• ") + b.s; }
+        else if (b.t === "row") { e = document.createElement("div"); e.className = "row"; const a = document.createElement("b"); a.textContent = b.a; e.append(a, document.createTextNode(b.b)); }
+        if (e) box.appendChild(e);
+      }
+      say("");
+    } catch (err) { say(t("error") + (err.message || err), "no"); }
+  }
+
   async function openHere() {
     say(t("checking"));
     const pw = $("hpw").value;
@@ -633,6 +657,10 @@
     $("lang").onchange = () => { lang = $("lang").value; try { localStorage.setItem("poo-lang", lang); } catch (e) { } texts(); if (open_ && !$("s-done").hidden) card(open_.m); };
     $("go").onclick = enrol;
     $("unlock").onclick = openHere;
+    $("readFull").onclick = showFull;
+    $("fullBack").onclick = () => { show("s-start"); say(""); };
+    $("agree").onchange = () => { $("go").disabled = !$("agree").checked; };
+    $("go").disabled = true;
     $("pollsBtn").onclick = () => showPolls(null, true);
     $("pback").onclick = () => { if (curCat) showPolls(null, false); else if (open_) { show("s-done"); say(""); } };
     $("pback2").onclick = () => showPolls(curCat, true);   // again after answering, so that the groups are current
