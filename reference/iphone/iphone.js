@@ -113,7 +113,10 @@
   Object.assign(T, root_texts());
   function root_texts() { return (typeof PoOTexts !== "undefined" && PoOTexts) || {}; }
   // the app's eight languages (L10n.LANGS on Android); the choice is remembered in this browser
-  const LANGS = [["en", "English"], ["fa", "فارسی"], ["ar", "العربية"], ["fr", "Français"], ["es", "Español"], ["de", "Deutsch"], ["ru", "Русский"], ["zh", "中文"]];
+  const ALL = [["en", "English"], ["fa", "فارسی"], ["ar", "العربية"], ["fr", "Français"], ["es", "Español"], ["de", "Deutsch"], ["ru", "Русский"], ["zh", "中文"]];
+  // only the languages a native reader has checked are offered (Decision #90); the others stay in texts.js
+  const READ = ["en", "fa"];
+  const LANGS = ALL.filter((l) => READ.includes(l[0]));
   const pick = (x) => { x = String(x || "").slice(0, 2).toLowerCase(); return LANGS.some((l) => l[0] === x) ? x : null; };
   let saved = null; try { saved = localStorage.getItem("poo-lang"); } catch (e) { }
   let lang = pick(new URLSearchParams(location.search).get("lang")) || pick(saved) || pick(navigator.language) || "en";
@@ -623,7 +626,7 @@
   async function showFull() {
     show("s-full"); const box = $("fullText"); box.innerHTML = ""; say(t("making"));
     try {
-      const blocks = await (await fetch("consent-v0.8-" + (lang === "fa" ? "fa" : "en") + ".json?v=229")).json();
+      const blocks = await (await fetch("consent-v0.8-" + (lang === "fa" ? "fa" : "en") + ".json?v=230")).json();
       box.dir = lang === "fa" ? "rtl" : "ltr";
       for (const b of blocks) {
         let e;

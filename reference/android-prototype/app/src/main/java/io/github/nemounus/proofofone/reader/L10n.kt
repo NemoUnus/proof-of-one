@@ -14,17 +14,20 @@ import android.widget.ArrayAdapter
 import android.widget.Spinner
 
 object L10n {
-    /** Code and own name of each language, in the order shown. */
-    val LANGS = listOf("en" to "English", "fa" to "فارسی", "ar" to "العربية", "fr" to "Français", "es" to "Español", "de" to "Deutsch",
+    /** Code and own name of each language the texts are written in; the texts below follow this order. */
+    val ALL = listOf("en" to "English", "fa" to "فارسی", "ar" to "العربية", "fr" to "Français", "es" to "Español", "de" to "Deutsch",
         "ru" to "Русский", "zh" to "中文")
+    /** Languages a native reader has checked (Decision #90; Decision #68, point 5). Only these are offered;
+     *  the others stay in the code until a native reader has read them. */
+    val READ = setOf("en", "fa")
+    /** The languages offered, in the order shown. */
+    val LANGS = ALL.filter { it.first in READ }
     private val RTL = setOf("fa", "ar")
     var lang = "en"; private set
 
     fun load(c: Context) {
-        lang = c.getSharedPreferences("prefs", Context.MODE_PRIVATE).getString("lang", null) ?: run {
-            val sys = java.util.Locale.getDefault().language
-            if (LANGS.any { it.first == sys }) sys else "en"
-        }
+        val chosen = c.getSharedPreferences("prefs", Context.MODE_PRIVATE).getString("lang", null) ?: java.util.Locale.getDefault().language
+        lang = if (LANGS.any { it.first == chosen }) chosen else "en"
     }
     val rtl get() = lang in RTL
     fun dir(v: View) { v.layoutDirection = if (rtl) View.LAYOUT_DIRECTION_RTL else View.LAYOUT_DIRECTION_LTR }
@@ -54,11 +57,11 @@ object L10n {
 
     /** The text for a key in the current language (English if missing). */
     fun t(key: String, vararg args: Any): String {
-        val s = (T[key] ?: return key).let { it[LANGS.indexOfFirst { l -> l.first == lang }.coerceAtLeast(0)] }
+        val s = (T[key] ?: return key).let { it[ALL.indexOfFirst { l -> l.first == lang }.coerceAtLeast(0)] }
         return if (args.isEmpty()) s else String.format(java.util.Locale.ROOT, s, *args)
     }
 
-    // key → texts in the order of LANGS: en, fa, ar, fr, es, de, ru, zh
+    // key → texts in the order of ALL: en, fa, ar, fr, es, de, ru, zh
     private val T: Map<String, List<String>> = mapOf(
         "draft" to listOf(
             "",

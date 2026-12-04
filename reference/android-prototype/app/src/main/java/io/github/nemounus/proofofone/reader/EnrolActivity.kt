@@ -521,7 +521,7 @@ class EnrolActivity : Activity() {
         start?.let { Ui.enable(it, false) }
         busy(true)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        val log = mutableListOf("Proof of One pilot enrolment v0.21", "consent: summary v0.8 read and agreed",
+        val log = mutableListOf("Proof of One pilot enrolment v0.21.1", "consent: summary v0.8 read and agreed",
             "face check: passed on the phone (similarity %.1f, threshold %.2f, %d selfie%s); no face data sent".format(
                 java.util.Locale.ROOT, faceSim, FaceMatcher.THRESHOLD, faceTries, if (faceTries == 1) "" else "s"))
         fun step(s: String) = runOnUiThread { status?.let { Ui.say(it, s) } }
