@@ -51,8 +51,8 @@
       regWait: (n) => "Registration on the public ledger: in about " + n + " min, while this page is open.", regBusy: "Registering on the public ledger (making the proof in this browser, then up to a minute)…",
       regDone: "Registered on the public ledger.", regTime: (s) => " The proof took " + s + " s.", regLater: "Registration will be tried again in two minutes", regFail: "Registration failed; it will be tried again in two minutes",
       polls: "Polls", back: "Back",
-      catProject: "About the project", catProjectDesc: "Your view of this app and the pilot", catSocial: "Social", catSocialDesc: "Everyday life and habits",
-      catRegional: "Where you live", catRegionalDesc: "Local topics, without naming any place", catAgenda: "Topics of the next polls", catAgendaDesc: "Choose what the next polls will ask about",
+      catProject: "About the project", catProjectDesc: "Your view of this app and the pilot", catSocial: "Social and sports", catSocialDesc: "Everyday life, sport and leisure",
+      catRegional: "Regional polls", catRegionalDesc: "About where you live, without naming any place", catAgenda: "Topics of the next polls", catAgendaDesc: "Choose what the next polls will ask about",
       catActive: (n) => n + " open", catEmpty: "There are no polls in this group yet.", loading: "Reading the polls from the public ledger…", noPolls: "No polls yet.",
       gOpen: "Open, not answered yet", gAnswered: "Answered, still open (you can change your answer)", gDone: "Finished",
       closes: (d) => "Closes " + d, closed: (d) => "Closed " + d, notOpen: (d) => "Opens " + d,
@@ -92,8 +92,8 @@
       regWait: (n) => "ثبت روی دفتر کل عمومی: حدود " + n + " دقیقه‌ی دیگر، تا وقتی این صفحه باز است.", regBusy: "در حال ثبت روی دفتر کل عمومی (ساختن اثبات در همین مرورگر، سپس تا یک دقیقه)…",
       regDone: "روی دفتر کل عمومی ثبت شد.", regTime: (s) => " ساختن اثبات " + s + " ثانیه طول کشید.", regLater: "ثبت دو دقیقه‌ی دیگر دوباره امتحان می‌شود", regFail: "ثبت ناموفق بود؛ دو دقیقه‌ی دیگر دوباره امتحان می‌شود",
       polls: "نظرسنجی‌ها", back: "بازگشت",
-      catProject: "درباره‌ی پروژه", catProjectDesc: "نظر شما درباره‌ی همین برنامه و آزمایش", catSocial: "اجتماعی", catSocialDesc: "زندگی روزمره و عادت‌ها",
-      catRegional: "جایی که زندگی می‌کنید", catRegionalDesc: "موضوع‌های محلی، بدون نام بردن از جایی", catAgenda: "انتخاب موضوع نظرسنجی‌های آینده", catAgendaDesc: "انتخاب کنید نظرسنجی‌های بعدی درباره‌ی چه باشند",
+      catProject: "درباره‌ی پروژه", catProjectDesc: "نظر شما درباره‌ی همین برنامه و آزمایش", catSocial: "اجتماعی - ورزشی", catSocialDesc: "زندگی روزمره، ورزش و سرگرمی",
+      catRegional: "نظرسنجی‌های منطقه‌ای", catRegionalDesc: "درباره‌ی جایی که زندگی می‌کنید، بدون نام بردن از جایی", catAgenda: "انتخاب موضوع نظرسنجی‌های آینده", catAgendaDesc: "انتخاب کنید نظرسنجی‌های بعدی درباره‌ی چه باشند",
       catActive: (n) => n + " فعال", catEmpty: "هنوز نظرسنجی‌ای در این گروه نیست.", loading: "خواندن نظرسنجی‌ها از دفتر کل عمومی…", noPolls: "هنوز نظرسنجی‌ای نیست.",
       gOpen: "باز، هنوز پاسخ نداده‌اید", gAnswered: "پاسخ داده‌اید، هنوز باز (می‌توانید پاسخ را عوض کنید)", gDone: "پایان‌یافته",
       closes: (d) => "پایان: " + d, closed: (d) => "بسته شد: " + d, notOpen: (d) => "شروع: " + d,
@@ -642,7 +642,7 @@
   async function showFull() {
     show("s-full"); const box = $("fullText"); box.innerHTML = ""; say(t("making"));
     try {
-      const blocks = await (await fetch("consent-v0.8-" + (lang === "fa" ? "fa" : "en") + ".json?v=231")).json();
+      const blocks = await (await fetch("consent-v0.8-" + (lang === "fa" ? "fa" : "en") + ".json?v=232")).json();
       box.dir = lang === "fa" ? "rtl" : "ltr";
       for (const b of blocks) {
         let e;

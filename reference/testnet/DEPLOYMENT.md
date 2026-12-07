@@ -285,3 +285,21 @@ Prepared by `plan12.js` (`web/plan12.json`, start nonce 28; [design note](../../
 | 6 | ProofOfOnePolls (Decision #91) | `0x5E92C1fe31d5EAB443A69B78C3fF1fe96e3ac0Ff` |
 
 Reused from deployment 6: IdentityRegistry `0x945cBfd04c6Bda5E2eC3Ce48d0Ce52cDFbA3784b` and RevocationRegistry `0xb89Eff017fd6d29276937546E91aa267D65250B5`, so every registered membership stays valid; Poseidon(3) and Poseidon(5). Replayed on a local chain as the deployer with nonce 28 (`verify-plan.js … impersonate`): all six at the planned addresses, about 15.3 million gas in all. The planned addresses assume that the deployer has sent 28 transactions (basescan, 7 December 2026); if the plan page says otherwise, it stops before sending anything. The polls of deployment 6 (pilot polls 1–4) stay where they are; their results are not published (founder, 7 December 2026: only the founder answered them, and publication with π_tally was tested before). **All six steps sent on 7 December 2026** (the deployer's transactions 28–33). After the steps: the relay (`wrangler.toml`; no poll ids yet), app v0.22 (`Chain.POLLS`) and the iPhone page point at the new polls contract, and the enrolment service refuses apps older than v0.22 (`MIN_APP` = 34; from v0.22 the app sends its version with `/evaluate`).
+
+
+## The first wave's polls (deployment 8)
+
+Prepared by `plan13.js` (`web/plan13.json`): eight `createPoll` calls on `0x5E92C1fe31d5EAB443A69B78C3fF1fe96e3ac0Ff`, no new contracts. Texts in Persian and English, chosen by the founder on 7 December 2026; each poll is open for 7 days from the moment its step is sent, so the plan is sent **on the day the wave starts**. No text names a country or a place, and no poll is limited to a nationality. Answering any poll is optional.
+
+| Poll | Category | Question (English) | Options |
+|---|---|---|---|
+| 1 | project | Which step of joining was hardest for you? | 5 |
+| 2 | project | Would you recommend this app to a friend? | 2 |
+| 3 | project | What would most make you trust an app like this? | 4 |
+| 4 | social | Which is the greatest national football team in history? | 10 |
+| 5 | social | If you could have one superpower, which would you choose? | 5 |
+| 6 | social | How many meals a week do you eat out or order in? | 6 |
+| 7 | social | For a trip abroad, which country would you most like to visit? | 10 |
+| 8 | regional | In ten years, will the country you live in be a better or worse place to live? | 4 |
+
+The texts are in `../relay/src/pilot-polls.json`. After the steps, the relay's `POLL_IDS` becomes `1,2,3,4,5,6,7,8` (`wrangler.toml`). The synthetic trustee shares are kept privately, with those of earlier polls. Results are prepared with `publish.js` (`tally: "slots10"`).

@@ -1,0 +1,2483 @@
+{
+  "title": "Proof of One — the first wave's polls (8 polls, 2 to 10 options) on deployment 8",
+  "warning": "TEST-ONLY trusted setups. Not audited. The test wallet never holds real funds.",
+  "chainId": "84532",
+  "deployer": "0x6FbCf03F4b89715df2c8F9cC77AF0D0C5a4b79dB",
+  "startNonce": 28,
+  "pollId": "8",
+  "tally": "slots10",
+  "contracts": {
+    "Poseidon(2)": "0x9e36D27D0D0115D84843d8d011981bC6eA606143",
+    "RegistrationVerifier": "0xBddD70613128B2630Bb95F5Cb477adabF999700f",
+    "BatchInsertVerifier": "0xE7189a32CDA60b53A50AA7A8b4eB87A709a75b9A",
+    "IdentityRegistry": "0x945cBfd04c6Bda5E2eC3Ce48d0Ce52cDFbA3784b",
+    "RevokeVerifier": "0x566AB619149E1c2042f7E110e87287E2998C957e",
+    "RevocationRegistry": "0xb89Eff017fd6d29276937546E91aa267D65250B5",
+    "Groth16Verifier": "0x56AA9E2dF399e7F8d145DdC5A359E4eb8302a671",
+    "BallotBatchVerifier": "0xCaCD109AcF4346e2D0364D2473e84fB27C74Ea35",
+    "Poseidon(3)": "0xec0f50Db7f16fE55C0b5D9Ac46712Dba340364a2",
+    "Poseidon(5)": "0x4Fa80650063584b60A5F3715C10CeA7b66221Ab8",
+    "ProofOfOnePolls": "0x5E92C1fe31d5EAB443A69B78C3fF1fe96e3ac0Ff",
+    "TallyVerifier": "0x8d4F02c3101e8563043b2A4B49Da1e50061CC887",
+    "RevocationRegistryV1": "0x417f4eA3AB48BaCD0A4a2f5A803f38f7d1983f1D",
+    "ProofOfOnePollsV1": "0x64Bf8A3db2D45a993304eBE228dcD7d81d6098CC",
+    "TallyVerifierV2": "0x370A01281c7DA95617361921c9127D22F54711EE",
+    "RecoveryVerifier": "0x6B653bCe12E66e82675d0D76324748aA2B85687A",
+    "ProofOfOnePollsV2": "0xe452f371DF42b58a022a6C0F3F7f46507b7fe4bB",
+    "DocVerifier": "0x5DcBFaA0111d75047AACa970bbb429e2e6fD396d",
+    "RegistrationVerifierV1": "0xa6D84C4D8bc530B18Df96432611dfC59fbC1d074",
+    "IdentityRegistryV1": "0xcb01c33b24b4CAC194B6eE6a649Aef413c307091",
+    "RevocationRegistryV2": "0x722d4FCe8f71337062205497bB92f4de484C67C6",
+    "Groth16VerifierV1": "0x78A67338C3e88b14b96e8beC6e333BB341589a31",
+    "BallotBatchVerifierV1": "0x6Ee5a6318Bb624B550B2Eccee4F3DF88DAD55523",
+    "RecoveryVerifierV1": "0x11BC41b865006fafb9110354b804E0Bf367B9ddB",
+    "ProofOfOnePollsV3": "0xbfD100fC025Cd71b0D979F4D8FaE64a2Fa06FF58",
+    "ProofOfOnePollsV4": "0xaD174b869FD926c249AE6e9516e58D0901b9aD6E",
+    "DocVerifierV1": "0x78657778ee5C48Fd4FB792884b9C660D48D31de8",
+    "ProofOfOnePollsD6": "0x50Bd199Ff42FaBa4b4Bf5C545a84E91003D51F5F",
+    "Groth16VerifierD6": "0xBb9E341C50f5195b331E53887cF73aad0E82887d",
+    "BallotBatchVerifierD6": "0x24ac6065CdE8356b7095CD45a34c2db5214fAf8A",
+    "RecoveryVerifierD6": "0x802Cc43CD7a9beD92F09C782dae7E78a0D1Dfda3",
+    "TallyVerifierD6": "0x44d6C45DF5fa0e8bF6Aa71855C1e83eaa919C0D6",
+    "Poseidon(4)": "0x35BE4E91A4F7bDc3Ce46dd8A73ea1d69A26b73dF"
+  },
+  "policy": {
+    "maxBirthDay": 39787,
+    "minBirthDay": 0,
+    "minExpiryMonth": 24323,
+    "requiredNat": 0
+  },
+  "abi": {
+    "ProofOfOnePolls": [
+      {
+        "inputs": [
+          {
+            "internalType": "contract IBallotVerifier",
+            "name": "verifier_",
+            "type": "address"
+          },
+          {
+            "internalType": "contract IBallotBatchVerifier",
+            "name": "batchVerifier_",
+            "type": "address"
+          },
+          {
+            "internalType": "contract IIdentityRegistry",
+            "name": "identity_",
+            "type": "address"
+          },
+          {
+            "internalType": "contract IRevocationRegistry",
+            "name": "revocation_",
+            "type": "address"
+          },
+          {
+            "internalType": "contract IPoseidon3",
+            "name": "p3",
+            "type": "address"
+          },
+          {
+            "internalType": "contract IPoseidon5",
+            "name": "p5",
+            "type": "address"
+          },
+          {
+            "internalType": "contract IPoseidon4",
+            "name": "p4",
+            "type": "address"
+          },
+          {
+            "internalType": "contract ITallyVerifier",
+            "name": "tallyVerifier_",
+            "type": "address"
+          },
+          {
+            "internalType": "contract IRecoveryVerifier",
+            "name": "recoveryVerifier_",
+            "type": "address"
+          }
+        ],
+        "stateMutability": "nonpayable",
+        "type": "constructor"
+      },
+      {
+        "inputs": [],
+        "name": "BadBatch",
+        "type": "error"
+      },
+      {
+        "inputs": [],
+        "name": "BadOptions",
+        "type": "error"
+      },
+      {
+        "inputs": [],
+        "name": "BadPartials",
+        "type": "error"
+      },
+      {
+        "inputs": [],
+        "name": "BadPrevious",
+        "type": "error"
+      },
+      {
+        "inputs": [],
+        "name": "BadState",
+        "type": "error"
+      },
+      {
+        "inputs": [],
+        "name": "BadTimes",
+        "type": "error"
+      },
+      {
+        "inputs": [],
+        "name": "BadTrustees",
+        "type": "error"
+      },
+      {
+        "inputs": [],
+        "name": "ChainMismatch",
+        "type": "error"
+      },
+      {
+        "inputs": [],
+        "name": "CountsMismatch",
+        "type": "error"
+      },
+      {
+        "inputs": [],
+        "name": "DeadlineNotReached",
+        "type": "error"
+      },
+      {
+        "inputs": [],
+        "name": "DecryptionMismatch",
+        "type": "error"
+      },
+      {
+        "inputs": [],
+        "name": "InvalidProof",
+        "type": "error"
+      },
+      {
+        "inputs": [],
+        "name": "InvalidTallyKey",
+        "type": "error"
+      },
+      {
+        "inputs": [],
+        "name": "InvalidTallyProof",
+        "type": "error"
+      },
+      {
+        "inputs": [],
+        "name": "NotClosed",
+        "type": "error"
+      },
+      {
+        "inputs": [],
+        "name": "NotInvited",
+        "type": "error"
+      },
+      {
+        "inputs": [],
+        "name": "NotSampled",
+        "type": "error"
+      },
+      {
+        "inputs": [],
+        "name": "PollNotOpen",
+        "type": "error"
+      },
+      {
+        "inputs": [],
+        "name": "Recovered",
+        "type": "error"
+      },
+      {
+        "inputs": [],
+        "name": "RevoteCapReached",
+        "type": "error"
+      },
+      {
+        "inputs": [],
+        "name": "SeedNotFixed",
+        "type": "error"
+      },
+      {
+        "inputs": [],
+        "name": "SeedTooEarly",
+        "type": "error"
+      },
+      {
+        "inputs": [],
+        "name": "TooManyVoters",
+        "type": "error"
+      },
+      {
+        "inputs": [],
+        "name": "UnknownRoot",
+        "type": "error"
+      },
+      {
+        "anonymous": false,
+        "inputs": [
+          {
+            "indexed": true,
+            "internalType": "uint256",
+            "name": "pollId",
+            "type": "uint256"
+          },
+          {
+            "indexed": true,
+            "internalType": "uint256",
+            "name": "nf",
+            "type": "uint256"
+          },
+          {
+            "indexed": false,
+            "internalType": "uint256[40]",
+            "name": "ciphertexts",
+            "type": "uint256[40]"
+          },
+          {
+            "indexed": false,
+            "internalType": "uint16",
+            "name": "count",
+            "type": "uint16"
+          }
+        ],
+        "name": "Ballot",
+        "type": "event"
+      },
+      {
+        "anonymous": false,
+        "inputs": [
+          {
+            "indexed": true,
+            "internalType": "uint256",
+            "name": "pollId",
+            "type": "uint256"
+          },
+          {
+            "indexed": false,
+            "internalType": "address",
+            "name": "creator",
+            "type": "address"
+          },
+          {
+            "indexed": false,
+            "internalType": "uint256",
+            "name": "idRoot",
+            "type": "uint256"
+          },
+          {
+            "indexed": false,
+            "internalType": "uint256",
+            "name": "revRoot",
+            "type": "uint256"
+          },
+          {
+            "indexed": false,
+            "internalType": "uint64",
+            "name": "openTime",
+            "type": "uint64"
+          },
+          {
+            "indexed": false,
+            "internalType": "uint64",
+            "name": "closeTime",
+            "type": "uint64"
+          },
+          {
+            "indexed": false,
+            "internalType": "bytes32",
+            "name": "metadataHash",
+            "type": "bytes32"
+          }
+        ],
+        "name": "PollCreated",
+        "type": "event"
+      },
+      {
+        "anonymous": false,
+        "inputs": [
+          {
+            "indexed": true,
+            "internalType": "uint256",
+            "name": "pollId",
+            "type": "uint256"
+          },
+          {
+            "indexed": false,
+            "internalType": "uint256",
+            "name": "revRoot",
+            "type": "uint256"
+          },
+          {
+            "indexed": false,
+            "internalType": "uint256",
+            "name": "pollHash",
+            "type": "uint256"
+          }
+        ],
+        "name": "PollRevocationRoot",
+        "type": "event"
+      },
+      {
+        "anonymous": false,
+        "inputs": [
+          {
+            "indexed": true,
+            "internalType": "uint256",
+            "name": "pollId",
+            "type": "uint256"
+          },
+          {
+            "indexed": true,
+            "internalType": "uint256",
+            "name": "nf",
+            "type": "uint256"
+          }
+        ],
+        "name": "RecoveryBallot",
+        "type": "event"
+      },
+      {
+        "anonymous": false,
+        "inputs": [
+          {
+            "indexed": true,
+            "internalType": "uint256",
+            "name": "pollId",
+            "type": "uint256"
+          }
+        ],
+        "name": "ResultFinal",
+        "type": "event"
+      },
+      {
+        "anonymous": false,
+        "inputs": [
+          {
+            "indexed": true,
+            "internalType": "uint256",
+            "name": "pollId",
+            "type": "uint256"
+          },
+          {
+            "indexed": false,
+            "internalType": "uint256[10]",
+            "name": "counts",
+            "type": "uint256[10]"
+          },
+          {
+            "indexed": false,
+            "internalType": "uint256[2][10]",
+            "name": "D",
+            "type": "uint256[2][10]"
+          },
+          {
+            "indexed": false,
+            "internalType": "uint256[]",
+            "name": "trustees",
+            "type": "uint256[]"
+          },
+          {
+            "indexed": false,
+            "internalType": "bytes32",
+            "name": "transcriptHash",
+            "type": "bytes32"
+          },
+          {
+            "indexed": false,
+            "internalType": "bytes32",
+            "name": "archiveHash",
+            "type": "bytes32"
+          }
+        ],
+        "name": "ResultPublished",
+        "type": "event"
+      },
+      {
+        "anonymous": false,
+        "inputs": [
+          {
+            "indexed": true,
+            "internalType": "uint256",
+            "name": "pollId",
+            "type": "uint256"
+          }
+        ],
+        "name": "ResultWithheld",
+        "type": "event"
+      },
+      {
+        "anonymous": false,
+        "inputs": [
+          {
+            "indexed": true,
+            "internalType": "uint256",
+            "name": "pollId",
+            "type": "uint256"
+          },
+          {
+            "indexed": false,
+            "internalType": "uint64",
+            "name": "threshold",
+            "type": "uint64"
+          },
+          {
+            "indexed": false,
+            "internalType": "uint64",
+            "name": "seedBlock",
+            "type": "uint64"
+          }
+        ],
+        "name": "SampledPoll",
+        "type": "event"
+      },
+      {
+        "anonymous": false,
+        "inputs": [
+          {
+            "indexed": true,
+            "internalType": "uint256",
+            "name": "pollId",
+            "type": "uint256"
+          },
+          {
+            "indexed": false,
+            "internalType": "uint256",
+            "name": "seed",
+            "type": "uint256"
+          }
+        ],
+        "name": "SeedFixed",
+        "type": "event"
+      },
+      {
+        "anonymous": false,
+        "inputs": [
+          {
+            "indexed": true,
+            "internalType": "uint256",
+            "name": "pollId",
+            "type": "uint256"
+          },
+          {
+            "indexed": false,
+            "internalType": "uint256[2][]",
+            "name": "keys",
+            "type": "uint256[2][]"
+          },
+          {
+            "indexed": false,
+            "internalType": "uint8",
+            "name": "threshold",
+            "type": "uint8"
+          }
+        ],
+        "name": "TrusteeKeys",
+        "type": "event"
+      },
+      {
+        "inputs": [],
+        "name": "K",
+        "outputs": [
+          {
+            "internalType": "uint256",
+            "name": "",
+            "type": "uint256"
+          }
+        ],
+        "stateMutability": "view",
+        "type": "function"
+      },
+      {
+        "inputs": [],
+        "name": "MAX_TRUSTEES",
+        "outputs": [
+          {
+            "internalType": "uint8",
+            "name": "",
+            "type": "uint8"
+          }
+        ],
+        "stateMutability": "view",
+        "type": "function"
+      },
+      {
+        "inputs": [],
+        "name": "MIN_DURATION",
+        "outputs": [
+          {
+            "internalType": "uint64",
+            "name": "",
+            "type": "uint64"
+          }
+        ],
+        "stateMutability": "view",
+        "type": "function"
+      },
+      {
+        "inputs": [],
+        "name": "MIN_OPTIONS",
+        "outputs": [
+          {
+            "internalType": "uint256",
+            "name": "",
+            "type": "uint256"
+          }
+        ],
+        "stateMutability": "view",
+        "type": "function"
+      },
+      {
+        "inputs": [],
+        "name": "REVOCATION_GRACE",
+        "outputs": [
+          {
+            "internalType": "uint64",
+            "name": "",
+            "type": "uint64"
+          }
+        ],
+        "stateMutability": "view",
+        "type": "function"
+      },
+      {
+        "inputs": [],
+        "name": "SEED_DELAY_BLOCKS",
+        "outputs": [
+          {
+            "internalType": "uint64",
+            "name": "",
+            "type": "uint64"
+          }
+        ],
+        "stateMutability": "view",
+        "type": "function"
+      },
+      {
+        "inputs": [],
+        "name": "SNARK_FIELD",
+        "outputs": [
+          {
+            "internalType": "uint256",
+            "name": "",
+            "type": "uint256"
+          }
+        ],
+        "stateMutability": "view",
+        "type": "function"
+      },
+      {
+        "inputs": [],
+        "name": "TALLY_SLOTS",
+        "outputs": [
+          {
+            "internalType": "uint256",
+            "name": "",
+            "type": "uint256"
+          }
+        ],
+        "stateMutability": "view",
+        "type": "function"
+      },
+      {
+        "inputs": [],
+        "name": "TALLY_T",
+        "outputs": [
+          {
+            "internalType": "uint8",
+            "name": "",
+            "type": "uint8"
+          }
+        ],
+        "stateMutability": "view",
+        "type": "function"
+      },
+      {
+        "inputs": [],
+        "name": "WITHHOLD_DEADLINE",
+        "outputs": [
+          {
+            "internalType": "uint64",
+            "name": "",
+            "type": "uint64"
+          }
+        ],
+        "stateMutability": "view",
+        "type": "function"
+      },
+      {
+        "inputs": [
+          {
+            "internalType": "uint256",
+            "name": "pollId",
+            "type": "uint256"
+          }
+        ],
+        "name": "aggregate",
+        "outputs": [
+          {
+            "internalType": "uint256[2][20]",
+            "name": "out",
+            "type": "uint256[2][20]"
+          }
+        ],
+        "stateMutability": "view",
+        "type": "function"
+      },
+      {
+        "inputs": [
+          {
+            "internalType": "uint256",
+            "name": "",
+            "type": "uint256"
+          }
+        ],
+        "name": "ballotChain",
+        "outputs": [
+          {
+            "internalType": "bytes32",
+            "name": "",
+            "type": "bytes32"
+          }
+        ],
+        "stateMutability": "view",
+        "type": "function"
+      },
+      {
+        "inputs": [
+          {
+            "internalType": "uint256",
+            "name": "",
+            "type": "uint256"
+          },
+          {
+            "internalType": "uint256",
+            "name": "",
+            "type": "uint256"
+          }
+        ],
+        "name": "ballots",
+        "outputs": [
+          {
+            "internalType": "bytes28",
+            "name": "ballotHash",
+            "type": "bytes28"
+          },
+          {
+            "internalType": "uint32",
+            "name": "count",
+            "type": "uint32"
+          }
+        ],
+        "stateMutability": "view",
+        "type": "function"
+      },
+      {
+        "inputs": [],
+        "name": "batchVerifier",
+        "outputs": [
+          {
+            "internalType": "contract IBallotBatchVerifier",
+            "name": "",
+            "type": "address"
+          }
+        ],
+        "stateMutability": "view",
+        "type": "function"
+      },
+      {
+        "inputs": [
+          {
+            "internalType": "uint256",
+            "name": "pollId",
+            "type": "uint256"
+          }
+        ],
+        "name": "contextHash",
+        "outputs": [
+          {
+            "internalType": "uint256",
+            "name": "",
+            "type": "uint256"
+          }
+        ],
+        "stateMutability": "view",
+        "type": "function"
+      },
+      {
+        "inputs": [
+          {
+            "components": [
+              {
+                "internalType": "uint256[2]",
+                "name": "tallyPK",
+                "type": "uint256[2]"
+              },
+              {
+                "internalType": "uint32",
+                "name": "maxBirthDay",
+                "type": "uint32"
+              },
+              {
+                "internalType": "uint32",
+                "name": "minBirthDay",
+                "type": "uint32"
+              },
+              {
+                "internalType": "uint32",
+                "name": "minExpiryMonth",
+                "type": "uint32"
+              },
+              {
+                "internalType": "uint32",
+                "name": "requiredNat",
+                "type": "uint32"
+              },
+              {
+                "internalType": "uint16",
+                "name": "maxRevotes",
+                "type": "uint16"
+              },
+              {
+                "internalType": "uint64",
+                "name": "openTime",
+                "type": "uint64"
+              },
+              {
+                "internalType": "uint64",
+                "name": "closeTime",
+                "type": "uint64"
+              },
+              {
+                "internalType": "bytes32",
+                "name": "metadataHash",
+                "type": "bytes32"
+              },
+              {
+                "internalType": "uint256[2][]",
+                "name": "trusteeKeys",
+                "type": "uint256[2][]"
+              },
+              {
+                "internalType": "uint8",
+                "name": "threshold",
+                "type": "uint8"
+              },
+              {
+                "internalType": "uint64",
+                "name": "sampleThreshold",
+                "type": "uint64"
+              },
+              {
+                "internalType": "uint8",
+                "name": "numOptions",
+                "type": "uint8"
+              }
+            ],
+            "internalType": "struct ProofOfOnePolls.PollParams",
+            "name": "p",
+            "type": "tuple"
+          }
+        ],
+        "name": "createPoll",
+        "outputs": [
+          {
+            "internalType": "uint256",
+            "name": "pollId",
+            "type": "uint256"
+          }
+        ],
+        "stateMutability": "nonpayable",
+        "type": "function"
+      },
+      {
+        "inputs": [
+          {
+            "internalType": "uint256",
+            "name": "pollId",
+            "type": "uint256"
+          }
+        ],
+        "name": "distinctVoters",
+        "outputs": [
+          {
+            "internalType": "uint256",
+            "name": "",
+            "type": "uint256"
+          }
+        ],
+        "stateMutability": "view",
+        "type": "function"
+      },
+      {
+        "inputs": [
+          {
+            "internalType": "uint256",
+            "name": "pollId",
+            "type": "uint256"
+          }
+        ],
+        "name": "fixSeed",
+        "outputs": [],
+        "stateMutability": "nonpayable",
+        "type": "function"
+      },
+      {
+        "inputs": [
+          {
+            "internalType": "uint256",
+            "name": "pollId",
+            "type": "uint256"
+          }
+        ],
+        "name": "getPoll",
+        "outputs": [
+          {
+            "components": [
+              {
+                "internalType": "address",
+                "name": "creator",
+                "type": "address"
+              },
+              {
+                "internalType": "uint256",
+                "name": "idRoot",
+                "type": "uint256"
+              },
+              {
+                "internalType": "uint256",
+                "name": "revRoot",
+                "type": "uint256"
+              },
+              {
+                "internalType": "uint256",
+                "name": "eligible",
+                "type": "uint256"
+              },
+              {
+                "internalType": "uint256[2]",
+                "name": "tallyPK",
+                "type": "uint256[2]"
+              },
+              {
+                "internalType": "uint32",
+                "name": "maxBirthDay",
+                "type": "uint32"
+              },
+              {
+                "internalType": "uint32",
+                "name": "minBirthDay",
+                "type": "uint32"
+              },
+              {
+                "internalType": "uint32",
+                "name": "minExpiryMonth",
+                "type": "uint32"
+              },
+              {
+                "internalType": "uint32",
+                "name": "requiredNat",
+                "type": "uint32"
+              },
+              {
+                "internalType": "uint16",
+                "name": "maxRevotes",
+                "type": "uint16"
+              },
+              {
+                "internalType": "uint64",
+                "name": "openTime",
+                "type": "uint64"
+              },
+              {
+                "internalType": "uint64",
+                "name": "closeTime",
+                "type": "uint64"
+              },
+              {
+                "internalType": "bytes32",
+                "name": "metadataHash",
+                "type": "bytes32"
+              },
+              {
+                "internalType": "uint256",
+                "name": "pollHash",
+                "type": "uint256"
+              },
+              {
+                "internalType": "bytes32",
+                "name": "trusteeKeysHash",
+                "type": "bytes32"
+              },
+              {
+                "internalType": "uint8",
+                "name": "threshold",
+                "type": "uint8"
+              },
+              {
+                "internalType": "uint8",
+                "name": "trustees",
+                "type": "uint8"
+              },
+              {
+                "internalType": "uint64",
+                "name": "resultDeadline",
+                "type": "uint64"
+              },
+              {
+                "internalType": "enum ProofOfOnePolls.State",
+                "name": "state",
+                "type": "uint8"
+              },
+              {
+                "internalType": "uint8",
+                "name": "numOptions",
+                "type": "uint8"
+              }
+            ],
+            "internalType": "struct ProofOfOnePolls.Poll",
+            "name": "",
+            "type": "tuple"
+          }
+        ],
+        "stateMutability": "view",
+        "type": "function"
+      },
+      {
+        "inputs": [
+          {
+            "internalType": "uint256",
+            "name": "pollId",
+            "type": "uint256"
+          }
+        ],
+        "name": "getResult",
+        "outputs": [
+          {
+            "components": [
+              {
+                "internalType": "uint256[10]",
+                "name": "counts",
+                "type": "uint256[10]"
+              },
+              {
+                "internalType": "bytes32",
+                "name": "finalBallotChain",
+                "type": "bytes32"
+              },
+              {
+                "internalType": "bytes32",
+                "name": "transcriptHash",
+                "type": "bytes32"
+              },
+              {
+                "internalType": "bytes32",
+                "name": "archiveHash",
+                "type": "bytes32"
+              },
+              {
+                "internalType": "uint256[2][10]",
+                "name": "D",
+                "type": "uint256[2][10]"
+              },
+              {
+                "internalType": "uint64",
+                "name": "publishedAt",
+                "type": "uint64"
+              }
+            ],
+            "internalType": "struct ProofOfOnePolls.Result",
+            "name": "",
+            "type": "tuple"
+          }
+        ],
+        "stateMutability": "view",
+        "type": "function"
+      },
+      {
+        "inputs": [],
+        "name": "identity",
+        "outputs": [
+          {
+            "internalType": "contract IIdentityRegistry",
+            "name": "",
+            "type": "address"
+          }
+        ],
+        "stateMutability": "view",
+        "type": "function"
+      },
+      {
+        "inputs": [
+          {
+            "internalType": "uint256",
+            "name": "pollId",
+            "type": "uint256"
+          },
+          {
+            "internalType": "uint256",
+            "name": "nf",
+            "type": "uint256"
+          }
+        ],
+        "name": "invited",
+        "outputs": [
+          {
+            "internalType": "bool",
+            "name": "",
+            "type": "bool"
+          }
+        ],
+        "stateMutability": "view",
+        "type": "function"
+      },
+      {
+        "inputs": [
+          {
+            "internalType": "uint256",
+            "name": "pollId",
+            "type": "uint256"
+          }
+        ],
+        "name": "markWithheld",
+        "outputs": [],
+        "stateMutability": "nonpayable",
+        "type": "function"
+      },
+      {
+        "inputs": [],
+        "name": "pollCount",
+        "outputs": [
+          {
+            "internalType": "uint256",
+            "name": "",
+            "type": "uint256"
+          }
+        ],
+        "stateMutability": "view",
+        "type": "function"
+      },
+      {
+        "inputs": [
+          {
+            "internalType": "uint256",
+            "name": "",
+            "type": "uint256"
+          },
+          {
+            "internalType": "uint256",
+            "name": "",
+            "type": "uint256"
+          }
+        ],
+        "name": "pollHashAt",
+        "outputs": [
+          {
+            "internalType": "uint256",
+            "name": "",
+            "type": "uint256"
+          }
+        ],
+        "stateMutability": "view",
+        "type": "function"
+      },
+      {
+        "inputs": [],
+        "name": "poseidon3",
+        "outputs": [
+          {
+            "internalType": "contract IPoseidon3",
+            "name": "",
+            "type": "address"
+          }
+        ],
+        "stateMutability": "view",
+        "type": "function"
+      },
+      {
+        "inputs": [],
+        "name": "poseidon4",
+        "outputs": [
+          {
+            "internalType": "contract IPoseidon4",
+            "name": "",
+            "type": "address"
+          }
+        ],
+        "stateMutability": "view",
+        "type": "function"
+      },
+      {
+        "inputs": [],
+        "name": "poseidon5",
+        "outputs": [
+          {
+            "internalType": "contract IPoseidon5",
+            "name": "",
+            "type": "address"
+          }
+        ],
+        "stateMutability": "view",
+        "type": "function"
+      },
+      {
+        "inputs": [
+          {
+            "internalType": "uint256",
+            "name": "pollId",
+            "type": "uint256"
+          },
+          {
+            "components": [
+              {
+                "internalType": "uint256[10]",
+                "name": "counts",
+                "type": "uint256[10]"
+              },
+              {
+                "internalType": "bytes32",
+                "name": "finalBallotChain",
+                "type": "bytes32"
+              },
+              {
+                "internalType": "bytes32",
+                "name": "transcriptHash",
+                "type": "bytes32"
+              },
+              {
+                "internalType": "bytes32",
+                "name": "archiveHash",
+                "type": "bytes32"
+              },
+              {
+                "internalType": "uint256[2][10]",
+                "name": "D",
+                "type": "uint256[2][10]"
+              },
+              {
+                "internalType": "uint64",
+                "name": "publishedAt",
+                "type": "uint64"
+              }
+            ],
+            "internalType": "struct ProofOfOnePolls.Result",
+            "name": "r",
+            "type": "tuple"
+          },
+          {
+            "internalType": "uint256[]",
+            "name": "trustees",
+            "type": "uint256[]"
+          },
+          {
+            "internalType": "uint256[2][]",
+            "name": "keys",
+            "type": "uint256[2][]"
+          },
+          {
+            "components": [
+              {
+                "internalType": "uint256[2]",
+                "name": "a",
+                "type": "uint256[2]"
+              },
+              {
+                "internalType": "uint256[2][2]",
+                "name": "b",
+                "type": "uint256[2][2]"
+              },
+              {
+                "internalType": "uint256[2]",
+                "name": "c",
+                "type": "uint256[2]"
+              }
+            ],
+            "internalType": "struct ProofOfOnePolls.TallyProof[]",
+            "name": "proofs",
+            "type": "tuple[]"
+          }
+        ],
+        "name": "publish",
+        "outputs": [],
+        "stateMutability": "nonpayable",
+        "type": "function"
+      },
+      {
+        "inputs": [
+          {
+            "internalType": "uint256",
+            "name": "",
+            "type": "uint256"
+          },
+          {
+            "internalType": "uint256",
+            "name": "",
+            "type": "uint256"
+          }
+        ],
+        "name": "recovered",
+        "outputs": [
+          {
+            "internalType": "bool",
+            "name": "",
+            "type": "bool"
+          }
+        ],
+        "stateMutability": "view",
+        "type": "function"
+      },
+      {
+        "inputs": [],
+        "name": "recoveryVerifier",
+        "outputs": [
+          {
+            "internalType": "contract IRecoveryVerifier",
+            "name": "",
+            "type": "address"
+          }
+        ],
+        "stateMutability": "view",
+        "type": "function"
+      },
+      {
+        "inputs": [
+          {
+            "internalType": "uint256",
+            "name": "pollId",
+            "type": "uint256"
+          },
+          {
+            "internalType": "uint256",
+            "name": "nf",
+            "type": "uint256"
+          },
+          {
+            "internalType": "uint256",
+            "name": "idRootNow",
+            "type": "uint256"
+          },
+          {
+            "internalType": "uint256",
+            "name": "idRoot",
+            "type": "uint256"
+          },
+          {
+            "internalType": "uint256[40]",
+            "name": "ct",
+            "type": "uint256[40]"
+          },
+          {
+            "internalType": "uint256[40]",
+            "name": "prev",
+            "type": "uint256[40]"
+          },
+          {
+            "internalType": "uint256[2]",
+            "name": "pa",
+            "type": "uint256[2]"
+          },
+          {
+            "internalType": "uint256[2][2]",
+            "name": "pb",
+            "type": "uint256[2][2]"
+          },
+          {
+            "internalType": "uint256[2]",
+            "name": "pc",
+            "type": "uint256[2]"
+          }
+        ],
+        "name": "recoveryVote",
+        "outputs": [],
+        "stateMutability": "nonpayable",
+        "type": "function"
+      },
+      {
+        "inputs": [],
+        "name": "revocation",
+        "outputs": [
+          {
+            "internalType": "contract IRevocationRegistry",
+            "name": "",
+            "type": "address"
+          }
+        ],
+        "stateMutability": "view",
+        "type": "function"
+      },
+      {
+        "inputs": [
+          {
+            "internalType": "uint256",
+            "name": "",
+            "type": "uint256"
+          }
+        ],
+        "name": "sampling",
+        "outputs": [
+          {
+            "internalType": "uint64",
+            "name": "threshold",
+            "type": "uint64"
+          },
+          {
+            "internalType": "uint64",
+            "name": "seedBlock",
+            "type": "uint64"
+          },
+          {
+            "internalType": "bool",
+            "name": "seedFixed",
+            "type": "bool"
+          },
+          {
+            "internalType": "uint256",
+            "name": "seed",
+            "type": "uint256"
+          }
+        ],
+        "stateMutability": "view",
+        "type": "function"
+      },
+      {
+        "inputs": [],
+        "name": "tallyVerifier",
+        "outputs": [
+          {
+            "internalType": "contract ITallyVerifier",
+            "name": "",
+            "type": "address"
+          }
+        ],
+        "stateMutability": "view",
+        "type": "function"
+      },
+      {
+        "inputs": [
+          {
+            "internalType": "uint256",
+            "name": "pollId",
+            "type": "uint256"
+          }
+        ],
+        "name": "totalSubmissions",
+        "outputs": [
+          {
+            "internalType": "uint256",
+            "name": "",
+            "type": "uint256"
+          }
+        ],
+        "stateMutability": "view",
+        "type": "function"
+      },
+      {
+        "inputs": [],
+        "name": "verifier",
+        "outputs": [
+          {
+            "internalType": "contract IBallotVerifier",
+            "name": "",
+            "type": "address"
+          }
+        ],
+        "stateMutability": "view",
+        "type": "function"
+      },
+      {
+        "inputs": [
+          {
+            "internalType": "uint256",
+            "name": "pollId",
+            "type": "uint256"
+          },
+          {
+            "internalType": "uint256",
+            "name": "nf",
+            "type": "uint256"
+          },
+          {
+            "internalType": "uint256",
+            "name": "idRoot",
+            "type": "uint256"
+          },
+          {
+            "internalType": "uint256[40]",
+            "name": "ct",
+            "type": "uint256[40]"
+          },
+          {
+            "internalType": "uint256[40]",
+            "name": "prev",
+            "type": "uint256[40]"
+          },
+          {
+            "internalType": "uint256[2]",
+            "name": "pa",
+            "type": "uint256[2]"
+          },
+          {
+            "internalType": "uint256[2][2]",
+            "name": "pb",
+            "type": "uint256[2][2]"
+          },
+          {
+            "internalType": "uint256[2]",
+            "name": "pc",
+            "type": "uint256[2]"
+          }
+        ],
+        "name": "vote",
+        "outputs": [],
+        "stateMutability": "nonpayable",
+        "type": "function"
+      },
+      {
+        "inputs": [
+          {
+            "internalType": "uint256",
+            "name": "pollId",
+            "type": "uint256"
+          },
+          {
+            "internalType": "uint256[]",
+            "name": "nfs",
+            "type": "uint256[]"
+          },
+          {
+            "internalType": "uint256[]",
+            "name": "idRoots",
+            "type": "uint256[]"
+          },
+          {
+            "internalType": "uint256[40][]",
+            "name": "cts",
+            "type": "uint256[40][]"
+          },
+          {
+            "components": [
+              {
+                "internalType": "uint256[2]",
+                "name": "a",
+                "type": "uint256[2]"
+              },
+              {
+                "internalType": "uint256[2][2]",
+                "name": "b",
+                "type": "uint256[2][2]"
+              },
+              {
+                "internalType": "uint256[2]",
+                "name": "c",
+                "type": "uint256[2]"
+              }
+            ],
+            "internalType": "struct IBallotBatchVerifier.Proof[]",
+            "name": "proofs",
+            "type": "tuple[]"
+          },
+          {
+            "internalType": "uint256[40][]",
+            "name": "prevs",
+            "type": "uint256[40][]"
+          }
+        ],
+        "name": "voteBatch",
+        "outputs": [],
+        "stateMutability": "nonpayable",
+        "type": "function"
+      }
+    ],
+    "IdentityRegistry": [
+      {
+        "inputs": [
+          {
+            "internalType": "contract IPoseidon2",
+            "name": "poseidon_",
+            "type": "address"
+          },
+          {
+            "internalType": "contract IRegistrationVerifier",
+            "name": "verifier_",
+            "type": "address"
+          },
+          {
+            "internalType": "uint256",
+            "name": "keySetRoot_",
+            "type": "uint256"
+          },
+          {
+            "internalType": "address",
+            "name": "governance_",
+            "type": "address"
+          }
+        ],
+        "stateMutability": "nonpayable",
+        "type": "constructor"
+      },
+      {
+        "inputs": [],
+        "name": "CredentialUsed",
+        "type": "error"
+      },
+      {
+        "inputs": [],
+        "name": "InvalidProof",
+        "type": "error"
+      },
+      {
+        "inputs": [],
+        "name": "NotGovernance",
+        "type": "error"
+      },
+      {
+        "inputs": [],
+        "name": "TreeFull",
+        "type": "error"
+      },
+      {
+        "anonymous": false,
+        "inputs": [
+          {
+            "indexed": false,
+            "internalType": "uint256",
+            "name": "keySetRoot",
+            "type": "uint256"
+          }
+        ],
+        "name": "KeySetUpdated",
+        "type": "event"
+      },
+      {
+        "anonymous": false,
+        "inputs": [
+          {
+            "indexed": true,
+            "internalType": "uint256",
+            "name": "leaf",
+            "type": "uint256"
+          },
+          {
+            "indexed": true,
+            "internalType": "uint256",
+            "name": "cn",
+            "type": "uint256"
+          },
+          {
+            "indexed": false,
+            "internalType": "uint256",
+            "name": "index",
+            "type": "uint256"
+          }
+        ],
+        "name": "Registered",
+        "type": "event"
+      },
+      {
+        "inputs": [],
+        "name": "DEPTH",
+        "outputs": [
+          {
+            "internalType": "uint256",
+            "name": "",
+            "type": "uint256"
+          }
+        ],
+        "stateMutability": "view",
+        "type": "function"
+      },
+      {
+        "inputs": [
+          {
+            "internalType": "uint256",
+            "name": "",
+            "type": "uint256"
+          }
+        ],
+        "name": "credentialUsed",
+        "outputs": [
+          {
+            "internalType": "bool",
+            "name": "",
+            "type": "bool"
+          }
+        ],
+        "stateMutability": "view",
+        "type": "function"
+      },
+      {
+        "inputs": [
+          {
+            "internalType": "uint256",
+            "name": "",
+            "type": "uint256"
+          }
+        ],
+        "name": "filledSubtrees",
+        "outputs": [
+          {
+            "internalType": "uint256",
+            "name": "",
+            "type": "uint256"
+          }
+        ],
+        "stateMutability": "view",
+        "type": "function"
+      },
+      {
+        "inputs": [
+          {
+            "internalType": "uint256",
+            "name": "start",
+            "type": "uint256"
+          },
+          {
+            "internalType": "uint256",
+            "name": "count",
+            "type": "uint256"
+          }
+        ],
+        "name": "getLeaves",
+        "outputs": [
+          {
+            "internalType": "uint256[]",
+            "name": "out",
+            "type": "uint256[]"
+          }
+        ],
+        "stateMutability": "view",
+        "type": "function"
+      },
+      {
+        "inputs": [],
+        "name": "governance",
+        "outputs": [
+          {
+            "internalType": "address",
+            "name": "",
+            "type": "address"
+          }
+        ],
+        "stateMutability": "view",
+        "type": "function"
+      },
+      {
+        "inputs": [
+          {
+            "internalType": "uint256",
+            "name": "",
+            "type": "uint256"
+          }
+        ],
+        "name": "isHistoricalRoot",
+        "outputs": [
+          {
+            "internalType": "bool",
+            "name": "",
+            "type": "bool"
+          }
+        ],
+        "stateMutability": "view",
+        "type": "function"
+      },
+      {
+        "inputs": [],
+        "name": "keySetRoot",
+        "outputs": [
+          {
+            "internalType": "uint256",
+            "name": "",
+            "type": "uint256"
+          }
+        ],
+        "stateMutability": "view",
+        "type": "function"
+      },
+      {
+        "inputs": [],
+        "name": "leafCount",
+        "outputs": [
+          {
+            "internalType": "uint256",
+            "name": "",
+            "type": "uint256"
+          }
+        ],
+        "stateMutability": "view",
+        "type": "function"
+      },
+      {
+        "inputs": [],
+        "name": "poseidon",
+        "outputs": [
+          {
+            "internalType": "contract IPoseidon2",
+            "name": "",
+            "type": "address"
+          }
+        ],
+        "stateMutability": "view",
+        "type": "function"
+      },
+      {
+        "inputs": [
+          {
+            "internalType": "uint256",
+            "name": "leaf",
+            "type": "uint256"
+          },
+          {
+            "internalType": "uint256",
+            "name": "cn",
+            "type": "uint256"
+          },
+          {
+            "internalType": "uint256[2]",
+            "name": "a",
+            "type": "uint256[2]"
+          },
+          {
+            "internalType": "uint256[2][2]",
+            "name": "b",
+            "type": "uint256[2][2]"
+          },
+          {
+            "internalType": "uint256[2]",
+            "name": "c",
+            "type": "uint256[2]"
+          }
+        ],
+        "name": "register",
+        "outputs": [],
+        "stateMutability": "nonpayable",
+        "type": "function"
+      },
+      {
+        "inputs": [],
+        "name": "registeredCount",
+        "outputs": [
+          {
+            "internalType": "uint256",
+            "name": "",
+            "type": "uint256"
+          }
+        ],
+        "stateMutability": "view",
+        "type": "function"
+      },
+      {
+        "inputs": [],
+        "name": "root",
+        "outputs": [
+          {
+            "internalType": "uint256",
+            "name": "",
+            "type": "uint256"
+          }
+        ],
+        "stateMutability": "view",
+        "type": "function"
+      },
+      {
+        "inputs": [
+          {
+            "internalType": "uint256",
+            "name": "",
+            "type": "uint256"
+          }
+        ],
+        "name": "rootTime",
+        "outputs": [
+          {
+            "internalType": "uint64",
+            "name": "",
+            "type": "uint64"
+          }
+        ],
+        "stateMutability": "view",
+        "type": "function"
+      },
+      {
+        "inputs": [
+          {
+            "internalType": "uint256",
+            "name": "newRoot",
+            "type": "uint256"
+          }
+        ],
+        "name": "setKeySetRoot",
+        "outputs": [],
+        "stateMutability": "nonpayable",
+        "type": "function"
+      },
+      {
+        "inputs": [],
+        "name": "verifier",
+        "outputs": [
+          {
+            "internalType": "contract IRegistrationVerifier",
+            "name": "",
+            "type": "address"
+          }
+        ],
+        "stateMutability": "view",
+        "type": "function"
+      },
+      {
+        "inputs": [
+          {
+            "internalType": "uint256",
+            "name": "",
+            "type": "uint256"
+          }
+        ],
+        "name": "zeros",
+        "outputs": [
+          {
+            "internalType": "uint256",
+            "name": "",
+            "type": "uint256"
+          }
+        ],
+        "stateMutability": "view",
+        "type": "function"
+      }
+    ],
+    "RevocationRegistry": [
+      {
+        "inputs": [
+          {
+            "internalType": "contract IRevokeVerifier",
+            "name": "verifier_",
+            "type": "address"
+          },
+          {
+            "internalType": "address",
+            "name": "enclaveOperator_",
+            "type": "address"
+          },
+          {
+            "internalType": "uint256",
+            "name": "initialRoot",
+            "type": "uint256"
+          }
+        ],
+        "stateMutability": "nonpayable",
+        "type": "constructor"
+      },
+      {
+        "inputs": [],
+        "name": "InvalidProof",
+        "type": "error"
+      },
+      {
+        "inputs": [],
+        "name": "NotOperator",
+        "type": "error"
+      },
+      {
+        "anonymous": false,
+        "inputs": [
+          {
+            "indexed": true,
+            "internalType": "uint256",
+            "name": "rn",
+            "type": "uint256"
+          },
+          {
+            "indexed": false,
+            "internalType": "uint8",
+            "name": "reason",
+            "type": "uint8"
+          },
+          {
+            "indexed": false,
+            "internalType": "uint256",
+            "name": "index",
+            "type": "uint256"
+          }
+        ],
+        "name": "Revoked",
+        "type": "event"
+      },
+      {
+        "inputs": [],
+        "name": "DEPTH",
+        "outputs": [
+          {
+            "internalType": "uint256",
+            "name": "",
+            "type": "uint256"
+          }
+        ],
+        "stateMutability": "view",
+        "type": "function"
+      },
+      {
+        "inputs": [],
+        "name": "enclaveOperator",
+        "outputs": [
+          {
+            "internalType": "address",
+            "name": "",
+            "type": "address"
+          }
+        ],
+        "stateMutability": "view",
+        "type": "function"
+      },
+      {
+        "inputs": [
+          {
+            "internalType": "uint256",
+            "name": "start",
+            "type": "uint256"
+          },
+          {
+            "internalType": "uint256",
+            "name": "count",
+            "type": "uint256"
+          }
+        ],
+        "name": "getRevoked",
+        "outputs": [
+          {
+            "internalType": "uint256[]",
+            "name": "out",
+            "type": "uint256[]"
+          }
+        ],
+        "stateMutability": "view",
+        "type": "function"
+      },
+      {
+        "inputs": [
+          {
+            "internalType": "uint256",
+            "name": "",
+            "type": "uint256"
+          }
+        ],
+        "name": "isHistoricalRoot",
+        "outputs": [
+          {
+            "internalType": "bool",
+            "name": "",
+            "type": "bool"
+          }
+        ],
+        "stateMutability": "view",
+        "type": "function"
+      },
+      {
+        "inputs": [],
+        "name": "nextIndex",
+        "outputs": [
+          {
+            "internalType": "uint256",
+            "name": "",
+            "type": "uint256"
+          }
+        ],
+        "stateMutability": "view",
+        "type": "function"
+      },
+      {
+        "inputs": [],
+        "name": "previousRoot",
+        "outputs": [
+          {
+            "internalType": "uint256",
+            "name": "",
+            "type": "uint256"
+          }
+        ],
+        "stateMutability": "view",
+        "type": "function"
+      },
+      {
+        "inputs": [
+          {
+            "internalType": "uint256",
+            "name": "rn",
+            "type": "uint256"
+          },
+          {
+            "internalType": "uint8",
+            "name": "reason",
+            "type": "uint8"
+          },
+          {
+            "internalType": "uint256",
+            "name": "newRoot",
+            "type": "uint256"
+          },
+          {
+            "internalType": "uint256[2]",
+            "name": "a",
+            "type": "uint256[2]"
+          },
+          {
+            "internalType": "uint256[2][2]",
+            "name": "b",
+            "type": "uint256[2][2]"
+          },
+          {
+            "internalType": "uint256[2]",
+            "name": "c",
+            "type": "uint256[2]"
+          }
+        ],
+        "name": "revoke",
+        "outputs": [],
+        "stateMutability": "nonpayable",
+        "type": "function"
+      },
+      {
+        "inputs": [],
+        "name": "revokedCount",
+        "outputs": [
+          {
+            "internalType": "uint256",
+            "name": "",
+            "type": "uint256"
+          }
+        ],
+        "stateMutability": "view",
+        "type": "function"
+      },
+      {
+        "inputs": [],
+        "name": "root",
+        "outputs": [
+          {
+            "internalType": "uint256",
+            "name": "",
+            "type": "uint256"
+          }
+        ],
+        "stateMutability": "view",
+        "type": "function"
+      },
+      {
+        "inputs": [],
+        "name": "rootSince",
+        "outputs": [
+          {
+            "internalType": "uint64",
+            "name": "",
+            "type": "uint64"
+          }
+        ],
+        "stateMutability": "view",
+        "type": "function"
+      },
+      {
+        "inputs": [],
+        "name": "verifier",
+        "outputs": [
+          {
+            "internalType": "contract IRevokeVerifier",
+            "name": "",
+            "type": "address"
+          }
+        ],
+        "stateMutability": "view",
+        "type": "function"
+      }
+    ]
+  },
+  "txs": [
+    {
+      "step": 1,
+      "kind": "createPoll",
+      "name": "Create wave poll 1 (project; 5 options, open for 7 days, Persian and English)",
+      "to": "0x5E92C1fe31d5EAB443A69B78C3fF1fe96e3ac0Ff",
+      "params": {
+        "tallyPK": [
+          "19007310798967652236391554182352181709377292534665334843441074371573203128239",
+          "10816311922223513359412789143377843696218072510158756357069143284740213424689"
+        ],
+        "maxBirthDay": 39787,
+        "minBirthDay": 0,
+        "minExpiryMonth": 24323,
+        "requiredNat": 0,
+        "maxRevotes": 20,
+        "metadataHash": "0x72542f8acc7d622d82461b04efbfdd8000cdcd7fba24f86f5b20ea97afcbd9ec",
+        "trusteeKeys": [
+          [
+            "11336868194233363833761537755663063508716765270413744681059450872954339245838",
+            "18972665246006522725849909692240792387638109208185000044612775512328439146679"
+          ],
+          [
+            "3897824302008134113100508666100593315595341223035958130531252313735911815391",
+            "5928784408501638879521450018723658412735925095773338655184109231919669621875"
+          ],
+          [
+            "4468869134962098829923975596199937835836470490490121528772460771704158092013",
+            "6124898773587171159508136649889802436047814261415623896650638401502470645301"
+          ],
+          [
+            "16057869974970755208190742969857072696619542234346325354839626063780355589840",
+            "9493753161562484726793207916047041009923772364173045091551631861229140593390"
+          ],
+          [
+            "13777104866216999825318928875387165004321472241230151126432255944637995513757",
+            "7549927394788933808849299854702851694772528277287369060074937747243149760524"
+          ]
+        ],
+        "threshold": 3,
+        "sampleThreshold": 0,
+        "numOptions": 5
+      },
+      "duration": "604800",
+      "check": {
+        "type": "pollCount",
+        "min": 1
+      }
+    },
+    {
+      "step": 2,
+      "kind": "createPoll",
+      "name": "Create wave poll 2 (project; 2 options, open for 7 days, Persian and English)",
+      "to": "0x5E92C1fe31d5EAB443A69B78C3fF1fe96e3ac0Ff",
+      "params": {
+        "tallyPK": [
+          "9561918398710692175462683569977380695748493726728328120398672422849974454657",
+          "8544197412175738163811898574799307475931490876372995728914571143120712186010"
+        ],
+        "maxBirthDay": 39787,
+        "minBirthDay": 0,
+        "minExpiryMonth": 24323,
+        "requiredNat": 0,
+        "maxRevotes": 20,
+        "metadataHash": "0x28cad0ddb91a946d62bd67506a37b0364fa699b4920f767195f2fb102ce29512",
+        "trusteeKeys": [
+          [
+            "6795937701858478564903392152082506526034550463025995174347761192868156415509",
+            "5523281924219385873728739819735717869979495740159393134731968350639041670142"
+          ],
+          [
+            "17253241892065011566623196833676939717602428375581667273928879468695157883015",
+            "15739801648381889239670634592957014987849105039834897825056550280063339043562"
+          ],
+          [
+            "13705250860357518288214033297410981532755241542270912669307516673802927931719",
+            "13575503095706096581662709703573402360652618677749636448500696770911266312986"
+          ],
+          [
+            "3127841666650341811771991935395757456065295602742132346425733120695557007311",
+            "6749259886863978265409087501345193909155284315105815718943488477670723755321"
+          ],
+          [
+            "11906570199384742577017252729234348935441835987848375167500535024848577834343",
+            "4378195275170062618887442401186419671646277417010101687633863908402629078695"
+          ]
+        ],
+        "threshold": 3,
+        "sampleThreshold": 0,
+        "numOptions": 2
+      },
+      "duration": "604800",
+      "check": {
+        "type": "pollCount",
+        "min": 2
+      }
+    },
+    {
+      "step": 3,
+      "kind": "createPoll",
+      "name": "Create wave poll 3 (project; 4 options, open for 7 days, Persian and English)",
+      "to": "0x5E92C1fe31d5EAB443A69B78C3fF1fe96e3ac0Ff",
+      "params": {
+        "tallyPK": [
+          "5707737821700277271047627456087555410668159255910493507578230388215747032540",
+          "19921862522647150431667472980651137918834234087286511017036928941232890916395"
+        ],
+        "maxBirthDay": 39787,
+        "minBirthDay": 0,
+        "minExpiryMonth": 24323,
+        "requiredNat": 0,
+        "maxRevotes": 20,
+        "metadataHash": "0x540d28573aebfee7ad9236c71ca9e728520dcba562286d38e870ffdda4987049",
+        "trusteeKeys": [
+          [
+            "7554816913142333405834747260292016446340400429206251554186562892126459289119",
+            "19486049252536716720254435842395449772148954939064827710713108596121090002428"
+          ],
+          [
+            "10011496425167342849920069769764257034691287023554824094860018277420903932749",
+            "21816357284968257963069559896525682419557206573750387522808918850904065090904"
+          ],
+          [
+            "9929990902896122029977907363880615857981027745769003565886107439219592735709",
+            "4023715310645109849599575046157333978272253109139200158939822189096919747941"
+          ],
+          [
+            "17283518700253279256429654457415282385968954164477905412483687689350715810425",
+            "19790951456218602091317200030761946088043881969413806018176741398166976522950"
+          ],
+          [
+            "3962724371479151601947621302448935843143275056523737230797300985354111855595",
+            "4769878058845395000872380182725420640978161691363095115926661598209971261848"
+          ]
+        ],
+        "threshold": 3,
+        "sampleThreshold": 0,
+        "numOptions": 4
+      },
+      "duration": "604800",
+      "check": {
+        "type": "pollCount",
+        "min": 3
+      }
+    },
+    {
+      "step": 4,
+      "kind": "createPoll",
+      "name": "Create wave poll 4 (social; 10 options, open for 7 days, Persian and English)",
+      "to": "0x5E92C1fe31d5EAB443A69B78C3fF1fe96e3ac0Ff",
+      "params": {
+        "tallyPK": [
+          "2720876319382057203969034735606990775464009660605667694044976761287079783774",
+          "19531166094610215209502284689755272904770327045628194887883808846766425940872"
+        ],
+        "maxBirthDay": 39787,
+        "minBirthDay": 0,
+        "minExpiryMonth": 24323,
+        "requiredNat": 0,
+        "maxRevotes": 20,
+        "metadataHash": "0x0f1ea15efe0a0458b9811f5c9c62f59bfd76fc662feb8a47b8e052fefdee63e0",
+        "trusteeKeys": [
+          [
+            "307887670212871047316404916991811974285103838425247822430279155183630772697",
+            "17319721565019310016185739380440096142661878796422483560777079839050632534824"
+          ],
+          [
+            "16985230879875778593392411563653616949976669501212194527959690651871922160707",
+            "20761205692759563562752162456208028587670749979401644748390659947972310997773"
+          ],
+          [
+            "3238010621655388584013966860350132638560418335846485074909795493140759981615",
+            "13126609110258366244525744280822033911863023628993200792334871321855684228170"
+          ],
+          [
+            "2240757514858531085533391304955272345667362133123351884090230579055536649310",
+            "7432029290311976850403086492091095306563535553571498098715635006640746412878"
+          ],
+          [
+            "20472121141450948363005281366634860666686943682826849685910176946008731779164",
+            "8477751102746278265726959408493096182121440758175169606295501728935768180714"
+          ]
+        ],
+        "threshold": 3,
+        "sampleThreshold": 0,
+        "numOptions": 10
+      },
+      "duration": "604800",
+      "check": {
+        "type": "pollCount",
+        "min": 4
+      }
+    },
+    {
+      "step": 5,
+      "kind": "createPoll",
+      "name": "Create wave poll 5 (social; 5 options, open for 7 days, Persian and English)",
+      "to": "0x5E92C1fe31d5EAB443A69B78C3fF1fe96e3ac0Ff",
+      "params": {
+        "tallyPK": [
+          "9589822189724098894104450964219093711037870372290367966829335621067544071010",
+          "4809617103634159142002908421696757774216441183686966938364489895537934092867"
+        ],
+        "maxBirthDay": 39787,
+        "minBirthDay": 0,
+        "minExpiryMonth": 24323,
+        "requiredNat": 0,
+        "maxRevotes": 20,
+        "metadataHash": "0x71d5d328ea0f3c92c26d289c60bb51d17698581c5e7d1b6a7d36afb2a0eafd24",
+        "trusteeKeys": [
+          [
+            "15440121063070725996884979275204061812997878811083014242251341515741678679813",
+            "9327836654643261969411834732471531664822939879243514812088017960826016206245"
+          ],
+          [
+            "5820479509309117325382958639981255408389396218834941619251805717261718532914",
+            "901052485396742485818102989114069611489316728386430927719238386189726701141"
+          ],
+          [
+            "18512211155979141277774492779815213039152244577312522983648263890222811772658",
+            "13345101828467516731991114927915527140963459012388396739048683791603644559147"
+          ],
+          [
+            "17705114496893327263005927221029389906715389616618073256115461683172235549987",
+            "17082828321320540768177396247223764933527384758873789138559184577582786254216"
+          ],
+          [
+            "8038603706342313768660192572349431544919592278942229557512741219021327925153",
+            "21611096619753679783815585805854525540028490343915740337692582481872507812474"
+          ]
+        ],
+        "threshold": 3,
+        "sampleThreshold": 0,
+        "numOptions": 5
+      },
+      "duration": "604800",
+      "check": {
+        "type": "pollCount",
+        "min": 5
+      }
+    },
+    {
+      "step": 6,
+      "kind": "createPoll",
+      "name": "Create wave poll 6 (social; 6 options, open for 7 days, Persian and English)",
+      "to": "0x5E92C1fe31d5EAB443A69B78C3fF1fe96e3ac0Ff",
+      "params": {
+        "tallyPK": [
+          "5929667276856840482303748177571044094814862600026539223397276634506818511692",
+          "17913692894488784521905033631062148187817397551377886056436773254306656764116"
+        ],
+        "maxBirthDay": 39787,
+        "minBirthDay": 0,
+        "minExpiryMonth": 24323,
+        "requiredNat": 0,
+        "maxRevotes": 20,
+        "metadataHash": "0xfc626b6b4a7793af0667c0bdcafbb1938e3c42eb41b343b6fd39c5bcf685eb40",
+        "trusteeKeys": [
+          [
+            "9523019238609596914213437605386794348315056818874067811364238237448946493977",
+            "18356190037037450715154748882806423628765572813492167757569953154671104866561"
+          ],
+          [
+            "9166261721883283888997212884784702230908145181390813524519553628790585847577",
+            "7128971278410072943112896983112110892510957161033919531611469817478537193669"
+          ],
+          [
+            "3380911368869074782547216856222302194300096116479003753512474753227411574344",
+            "18044766006582155959871572219976286910451984581574133398348493022802496082404"
+          ],
+          [
+            "13599708317564489930386430293643445680872574739398137775983186193861018943945",
+            "13743065959736979186284133721107967841263395665981819161213858503127669026831"
+          ],
+          [
+            "18354597969323259221730521830503550344827701856705645516648879514057559492038",
+            "7521981280443208360327126194764136687148056694119197865430897392262732699632"
+          ]
+        ],
+        "threshold": 3,
+        "sampleThreshold": 0,
+        "numOptions": 6
+      },
+      "duration": "604800",
+      "check": {
+        "type": "pollCount",
+        "min": 6
+      }
+    },
+    {
+      "step": 7,
+      "kind": "createPoll",
+      "name": "Create wave poll 7 (social; 10 options, open for 7 days, Persian and English)",
+      "to": "0x5E92C1fe31d5EAB443A69B78C3fF1fe96e3ac0Ff",
+      "params": {
+        "tallyPK": [
+          "8709008154347476785395800729949853667162270034702843260635537034083007772694",
+          "20055050235538065075827221538253070305036950030359107547397063822009825492294"
+        ],
+        "maxBirthDay": 39787,
+        "minBirthDay": 0,
+        "minExpiryMonth": 24323,
+        "requiredNat": 0,
+        "maxRevotes": 20,
+        "metadataHash": "0x39db4487368da9de20fa28a90e002f6c0337de0ba875075592ae62e6c29c6ab3",
+        "trusteeKeys": [
+          [
+            "16260070263378343488406522507982009732769814103159385247063082504450905655287",
+            "17598051605170795376708287987178314529902512226842903717188893073969996614193"
+          ],
+          [
+            "19790065730109874767657685283200838449149441691758836697469970894466865732825",
+            "17903079163016968859501484192525622569839262398738459961109332763904046355511"
+          ],
+          [
+            "21026622469196167675217634000590542949367788440481753536779113396593116308600",
+            "65269746016456027707517114859870718500027642456617910404840665203530382660"
+          ],
+          [
+            "817921878641227413829727431585460530615797973424905039014512451281806950947",
+            "17617226849682818851997483522546647232372599507265663790494139741117456187729"
+          ],
+          [
+            "10808675546055609944541671469090684787005907171390776297078902258060702022726",
+            "14782847882847214379004550966829853029797236049217937759261084879918891377541"
+          ]
+        ],
+        "threshold": 3,
+        "sampleThreshold": 0,
+        "numOptions": 10
+      },
+      "duration": "604800",
+      "check": {
+        "type": "pollCount",
+        "min": 7
+      }
+    },
+    {
+      "step": 8,
+      "kind": "createPoll",
+      "name": "Create wave poll 8 (regional; 4 options, open for 7 days, Persian and English)",
+      "to": "0x5E92C1fe31d5EAB443A69B78C3fF1fe96e3ac0Ff",
+      "params": {
+        "tallyPK": [
+          "6530197941829813291525983879205668367039007940017400843876321551464343572764",
+          "21655304893232517348649938289190151458736580202702980686831541632564314597737"
+        ],
+        "maxBirthDay": 39787,
+        "minBirthDay": 0,
+        "minExpiryMonth": 24323,
+        "requiredNat": 0,
+        "maxRevotes": 20,
+        "metadataHash": "0x89564dc99ffd8339f370bac6c9aada034c225aff81b48687ae0646fdd37a0b33",
+        "trusteeKeys": [
+          [
+            "6883894104863137862404959445601375087117831202599399588195586357058670865389",
+            "12711323508226141470606372345799015024037613181042341679649718820105564282407"
+          ],
+          [
+            "17271189977129530285311029787352472805466175957483167112879486492599007841892",
+            "14024784980674608704374139926909547138401037599120056236441757193991136885781"
+          ],
+          [
+            "17422489278151255815398095872568004438416709975187475709018941855730935920109",
+            "21815188538836483640674037925148317452342441854157702946346925862003373640047"
+          ],
+          [
+            "6731726939928610743237183100610572385000688444987990122268939239238183464045",
+            "18629883981404307459815172969339760938704661755418682119444325334042265102485"
+          ],
+          [
+            "17637124458379843263524104003174103795919491331462965815267034302366265793925",
+            "6924266810728430101045145376793902739768952851363318144959552527649497573151"
+          ]
+        ],
+        "threshold": 3,
+        "sampleThreshold": 0,
+        "numOptions": 4
+      },
+      "duration": "604800",
+      "check": {
+        "type": "pollCount",
+        "min": 8
+      }
+    }
+  ]
+}
