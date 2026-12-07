@@ -127,6 +127,8 @@ jobs:
       # the ballot graph and TEST-ONLY key that the app carries.
       - name: Ballot check (π_vote inputs, TEST-ONLY key)
         run: |
+          # the key is kept gzipped since Decision #91 (10 slots, over the 25 MB upload limit)
+          gunzip -k -f reference/ballot-circuit/setup/ballot_test.zkey.gz
           cd reference/ballot-circuit && node scripts/vote-vector.js > $RUNNER_TEMP/vote-vector.json
           cd ../native-prover && cargo build --release --locked --bin vote-check
           ./target/release/vote-check $RUNNER_TEMP/vote-vector.json graphs/ballot.graph ../ballot-circuit/setup/ballot_test.zkey
