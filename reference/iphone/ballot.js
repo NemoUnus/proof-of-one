@@ -10,7 +10,8 @@
 // Uses PoOLib (Poseidon, Keccak-256) and PoOCheck (Baby Jubjub).
 (function (root) {
   "use strict";
-  const K = 4, DEPTH = 32, TAG_NULLIFIER = 1n, TAG_POLL = 7n, TAG_BALLOT_RAND = 15n;
+  // K slots per ballot; a poll uses the first n of them, 2 ≤ n ≤ 10 (Decision #91)
+  const K = 10, MIN_OPTIONS = 2, DEPTH = 32, TAG_NULLIFIER = 1n, TAG_POLL = 7n, TAG_BALLOT_RAND = 15n;
   const P = PoOLib, C = PoOCheck;
   const B = (x) => BigInt(x);
   const H = (xs) => {
@@ -87,18 +88,27 @@
     return { lowValue: S(entries[li][0]), nextValue: S(entries[li][1]), siblings: s.map(S), pathIndex: p.map(S) };
   }
 
-  // r_j = H(15, s, pollId, revision, choice, j) mod ℓ (ballot_randomness in ballot.rs)
-  function randomness(s, pollId, revision, choice) {
-    if (choice < 0 || choice >= K) throw new Error("choice out of range");
+  function options(n) {
+    n = Number(n);
+    if (!Number.isInteger(n) || n < MIN_OPTIONS || n > K) throw new Error("numOptions: from 2 to 10 expected");
+    return n;
+  }
+  const O = [0n, 1n];   // the identity point: a slot the poll does not use (Decision #91)
+
+  // r_j = H(15, s, pollId, revision, choice, j) mod ℓ for j < n, 0 from n on (ballot_randomness in ballot.rs)
+  function randomness(s, pollId, revision, choice, n) {
+    n = options(n);
+    if (choice < 0 || choice >= n) throw new Error("choice out of range");
     return Array.from({ length: K }, (_, j) => {
+      if (j >= n) return 0n;
       const r = H([TAG_BALLOT_RAND, B(s), B(pollId), B(revision), B(choice), B(j)]) % C.L;
       if (r === 0n) throw new Error("zero ballot randomness");
       return r;
     });
   }
-  function cipher(PK, r, choice) {
-    const A = r.map((x) => C.mul(C.G, x));
-    const Bs = r.map((x, j) => (j === choice ? C.add(C.G, C.mul(PK, x)) : C.mul(PK, x)));
+  function cipher(PK, r, choice, n) {
+    const A = r.map((x, j) => (j < n ? C.mul(C.G, x) : O));
+    const Bs = r.map((x, j) => (j >= n ? O : j === choice ? C.add(C.G, C.mul(PK, x)) : C.mul(PK, x)));
     return { A, B: Bs };
   }
   const ctOf = (c) => [...c.A, ...c.B].flatMap((p) => [S(p[0]), S(p[1])]);
@@ -108,7 +118,8 @@
   // π_vote's inputs (ballot_input in ballot.rs).
   function ballotInput(v) {
     const m = v.member, at = v.attrs, poll = v.poll, pol = poll.policy, idp = v.idPath, rev = v.rev, choice = v.choice;
-    if (!(choice >= 0 && choice < K)) throw new Error("choice out of range");
+    const n = options(poll.numOptions);
+    if (!(choice >= 0 && choice < n)) throw new Error("choice out of range");
     const bd = B(at.birthDay), exp = B(at.expMonth), nat = B(at.natCode);
     const maxBd = B(pol.maxBirthDay), minBd = B(pol.minBirthDay || 0), minExp = B(pol.minExpiryMonth), req = B(pol.requiredNat);
     if (bd > maxBd || bd < minBd) throw new Error("outside this poll's age range");
@@ -116,19 +127,20 @@
     const notBefore = B(at.notBefore || 0), openTime = B(poll.openTime);
     if (notBefore > openTime) throw new Error("this identity was issued after the poll opened");
     const pollId = B(poll.pollId);
-    const r = v.r ? v.r.map(B) : randomness(m.s, pollId, v.revision, choice);
+    const r = v.r ? v.r.map(B) : randomness(m.s, pollId, v.revision, choice, n);
+    if (r.length !== K || r.some((x, j) => (x === 0n) !== (j >= n))) throw new Error("r: ten scalars expected, non-zero exactly in the poll's slots");
     const PK = poll.PK.map(B);
     if (!C.onCurve(PK)) throw new Error("the poll key is not a valid point");
-    const c = cipher(PK, r, choice);
+    const c = cipher(PK, r, choice, n);
     const nf = H([TAG_NULLIFIER, pollId, B(m.s)]);
     const idRoot = B(poll.idRoot), revRoot = B(poll.revRoot), ctx = B(poll.ctxHash);
     const h1 = H([revRoot, pollId, PK[0], PK[1], openTime]);
     const h2 = H([maxBd, minBd, minExp, req, ctx]);
-    const pollHash = H([TAG_POLL, h1, h2]);
+    const pollHash = H([TAG_POLL, h1, h2, B(n)]);
     const pj = (p) => [S(p[0]), S(p[1])];
     const input = {
       pollHash: S(pollHash), idRoot: S(idRoot), openTime: S(openTime), revRoot: S(revRoot), pollId: S(pollId), nf: S(nf),
-      PK: pj(PK), maxBirthDay: S(maxBd), minBirthDay: S(minBd), minExpiryMonth: S(minExp), requiredNat: S(req), ctxHash: S(ctx),
+      PK: pj(PK), maxBirthDay: S(maxBd), minBirthDay: S(minBd), minExpiryMonth: S(minExp), requiredNat: S(req), ctxHash: S(ctx), numOptions: String(n),
       CA: c.A.map(pj), CB: c.B.map(pj),
       s: S(m.s), birthDay: S(bd), sexCode: S(at.sexCode), nat: [S(nat), "0", "0"], exp: [S(exp), "0", "0"], docSel: ["1", "0", "0"], notBefore: S(notBefore),
       salt: S(m.salt), rn: S(v.credential.rn),
@@ -140,7 +152,7 @@
     return { input, nf: S(nf), ct: ctOf(c), r: r.map(S) };
   }
 
-  // The first 28 bytes of Keccak-256 over A_j.x, A_j.y, B_j.x, B_j.y per option (the contract's ballotHash).
+  // The first 28 bytes of Keccak-256 over A_j.x, A_j.y, B_j.x, B_j.y for each of the 10 slots (the contract's ballotHash).
   function ballotHash(c) {
     const bytes = new Uint8Array(32 * 4 * K);
     let o = 0;
@@ -150,14 +162,14 @@
     return Array.from(P.keccak_256(bytes).slice(0, 28), (b) => b.toString(16).padStart(2, "0")).join("");
   }
 
-  // {member {s}, poll {pollId, PK}, count, ballotHash} → {choice, revision, ct} or {choice: null}
+  // {member {s}, poll {pollId, PK, numOptions}, count, ballotHash} → {choice, revision, ct} or {choice: null}
   function recorded(v) {
     const count = Number(v.count);
     if (!(count >= 0) || count > 64) throw new Error("count: more ballots than any poll allows");
     const want = String(v.ballotHash).replace(/^0x/, "").toLowerCase().slice(0, 56);
-    const PK = v.poll.PK.map(B);
-    for (let rev = count - 1; rev >= 0; rev--) for (let choice = 0; choice < K; choice++) {
-      const c = cipher(PK, randomness(v.member.s, v.poll.pollId, rev, choice), choice);
+    const PK = v.poll.PK.map(B), n = options(v.poll.numOptions);
+    for (let rev = count - 1; rev >= 0; rev--) for (let choice = 0; choice < n; choice++) {
+      const c = cipher(PK, randomness(v.member.s, v.poll.pollId, rev, choice, n), choice, n);
       if (ballotHash(c) === want) return { choice, revision: rev, ct: ctOf(c) };
     }
     return { choice: null };
@@ -166,5 +178,5 @@
   // Keccak-256 of a string's UTF-8 bytes, as hex (a poll's text against its metadataHash).
   const keccakText = (t) => Array.from(P.keccak_256(new TextEncoder().encode(t)), (b) => b.toString(16).padStart(2, "0")).join("");
 
-  root.PoOBallot = { identityPath, revocation, ballotInput, recorded, nullifier, ballotHash, keccakText, K };
+  root.PoOBallot = { identityPath, revocation, ballotInput, recorded, nullifier, ballotHash, keccakText, K, MIN_OPTIONS };
 })(typeof self !== "undefined" ? self : this);

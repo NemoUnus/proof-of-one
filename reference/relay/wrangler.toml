@@ -9,8 +9,8 @@ preview_urls = false   # one public address only: the relay that config.json nam
 [vars]
 RPC_URL = "https://sepolia.base.org"
 CHAIN_ID = "84532"
-POLLS = "0x50Bd199Ff42FaBa4b4Bf5C545a84E91003D51F5F"   # deployment 6 (review of deployment 5)
-POLL_IDS = "1,2,3,4"   # the pilot's polls on deployment 6: project, social, regional, agenda
+POLLS = "0x5E92C1fe31d5EAB443A69B78C3fF1fe96e3ac0Ff"   # deployment 8 (Decision #91: 2 to 10 options)
+POLL_IDS = ""   # the wave's polls on deployment 8 are added when they are created
 REGISTRY = "0x945cBfd04c6Bda5E2eC3Ce48d0Ce52cDFbA3784b"   # IdentityRegistry (deployment 5): registrations enter the tree at once
 
 [observability]

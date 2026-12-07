@@ -74,7 +74,7 @@ const BACKUP_MAX = 12000;
 const isBackup = (b) => typeof b === "string" && b.length <= BACKUP_MAX && /^v1\.[A-Za-z0-9+/]+={0,2}$/.test(b);
 
 // π_doc's public signals, in order (docs/specs/document-fingerprint-oprf-v0.1.md, §5).
-export const MIN_APP = 27; // app v0.19, the first with the name key (Decision #83)
+export const MIN_APP = 34; // app v0.22, the first for deployment 8 (10 ballot slots, Decision #91); v0.19 (27) brought the name key (#83)
 export const SIGNALS = ["birthDay", "sexCode", "natCode", "expMonth", "cFace", "personKey", "documentKey", "issuer", "nameKey",
   "dscRoot", "today", "currentYear", "cm", "challenge", "path", "pB0", "pB1", "pZ0", "pZ1", "dB0", "dB1", "dZ0", "dZ1",
   "nB0", "nB1", "nZ0", "nZ1", "pnSrc", "pnTag"];
@@ -167,6 +167,8 @@ async function evaluate(env, deps, body, now) {
   // An app older than v0.19 sends no name key's point (review of v0.19, A7)
   if (isPoint(body.pB) && isPoint(body.dB) && body.nB === undefined) refuse(426, "update the app: this service needs version 0.19 or later", { minApp: MIN_APP });
   if (!isPoint(body.pB) || !isPoint(body.dB) || !isPoint(body.nB)) refuse(400, "blinded points expected (pB, dB, nB)");
+  // From app v0.22 the app sends its versionCode; older apps cannot answer polls with 10 slots (Decision #91)
+  if (!(Number(body.app) >= MIN_APP)) refuse(426, "update the app: this service needs version 0.22 or later", { minApp: MIN_APP });
   // one evaluation per session (Decision #53): claim the session before answering
   const claim = await env.DB.prepare("UPDATE sessions SET state = 1, pB = ?2, dB = ?3, nB = ?4 WHERE id = ?1 AND state = 0")
     .bind(s.id, JSON.stringify(body.pB), JSON.stringify(body.dB), JSON.stringify(body.nB)).run();

@@ -10,7 +10,7 @@ This web page makes the ballot proof π_vote three times on the device that open
 
 ## How to run it
 
-Open `index.html` from any web server that serves this repository. It loads `../ballot-circuit/setup/ballot_test.zkey` and `ballot.wasm`, about 24 MB in total. When GitHub Pages is enabled for the repository, the address is:
+Open `index.html` from any web server that serves this repository. It loads `../ballot-circuit/setup/ballot_test.zkey.gz` (unpacked in the browser) and `ballot.wasm`, about 24 MB in total; since Decision #91 the ballot has 10 slots. When GitHub Pages is enabled for the repository, the address is:
 
 `https://nemounus.github.io/proof-of-one/reference/phone-bench/`
 

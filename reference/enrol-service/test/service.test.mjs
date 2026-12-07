@@ -98,7 +98,7 @@ async function phone(person = A, { issuer = "UTO", tamper = (v) => v } = {}) {
   const s = await call("POST", "/session", { issuer });
   assert.strictEqual(s.status, 200, JSON.stringify(s.body));
   const prep = FP.prepare(dg1(person), 2026, 1);
-  const ev = await call("POST", "/evaluate", { session: s.body.session, pB: S(prep.person.B), dB: S(prep.document.B), nB: S(prep.name.B) });
+  const ev = await call("POST", "/evaluate", { session: s.body.session, pB: S(prep.person.B), dB: S(prep.document.B), nB: S(prep.name.B), app: MIN_APP });
   assert.strictEqual(ev.status, 200, JSON.stringify(ev.body));
   const pZ = ev.body.pZ.map(BigInt), dZ = ev.body.dZ.map(BigInt), nZ = ev.body.nZ.map(BigInt);
   const K = (await call("GET", "/info")).body.K.map(BigInt);
@@ -161,7 +161,7 @@ test("the same document again, or the same person with a new document, is refuse
 test("one evaluation per session; enrol needs an evaluation; sessions expire", async () => {
   const s = (await call("POST", "/session", { issuer: "UTO" })).body;
   const prep = FP.prepare(dg1(A), 2026, 1);
-  const body = { session: s.session, pB: S(prep.person.B), dB: S(prep.document.B), nB: S(prep.name.B) };
+  const body = { session: s.session, pB: S(prep.person.B), dB: S(prep.document.B), nB: S(prep.name.B), app: MIN_APP };
   assert.strictEqual((await call("POST", "/enrol", { session: s.session, proof: {}, publicSignals: [] })).status, 409);
   assert.strictEqual((await call("POST", "/evaluate", body)).status, 200);
   assert.strictEqual((await call("POST", "/evaluate", body)).status, 409);
@@ -174,10 +174,10 @@ test("one evaluation per session; enrol needs an evaluation; sessions expire", a
 test("bad points are refused, and the session is spent", async () => {
   const s = (await call("POST", "/session", { issuer: "UTO" })).body;
   const good = S(FP.prepare(dg1(A), 2026, 1).person.B);
-  const r = await call("POST", "/evaluate", { session: s.session, pB: ["0", (FP.P - 1n).toString()], dB: good, nB: good });
+  const r = await call("POST", "/evaluate", { session: s.session, pB: ["0", (FP.P - 1n).toString()], dB: good, nB: good, app: MIN_APP });
   assert.strictEqual(r.status, 400);
   assert.match(r.body.error, /subgroup|identity/);
-  assert.strictEqual((await call("POST", "/evaluate", { session: s.session, pB: good, dB: good, nB: good })).status, 409);
+  assert.strictEqual((await call("POST", "/evaluate", { session: s.session, pB: good, dB: good, nB: good, app: MIN_APP })).status, 409);
 });
 
 test("proofs that do not match the session, the date, the rule or the signer tree are refused before the proof is checked", async () => {
@@ -361,6 +361,12 @@ test("an app without the name key is told to update; an old session cannot enrol
   const r = await call("POST", "/evaluate", { session: s.session, pB: S(prep.person.B), dB: S(prep.document.B) });
   assert.strictEqual(r.status, 426, JSON.stringify(r.body));
   assert.strictEqual(r.body.minApp, MIN_APP);
+  // Decision #91: an app that does not send its version, or an older one, is told to update
+  for (const app of [undefined, 33]) {
+    const s2 = (await call("POST", "/session", { issuer: "UTO" })).body;
+    const r2 = await call("POST", "/evaluate", { session: s2.session, pB: S(prep.person.B), dB: S(prep.document.B), nB: S(prep.name.B), app });
+    assert.strictEqual(r2.status, 426, JSON.stringify(r2.body));
+  }
   const p = await phone();
   env.DB.sql.prepare("UPDATE sessions SET nB = NULL, nZ = NULL WHERE id = ?").run(p.session);
   const e = await p.enrol();

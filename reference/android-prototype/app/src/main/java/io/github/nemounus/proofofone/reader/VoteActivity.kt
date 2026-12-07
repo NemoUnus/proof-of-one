@@ -145,7 +145,7 @@ class VoteActivity : Activity() {
         val revRoot = chain.uint(revocation, "root")
         val slot = chain.ballot(polls, pid, java.math.BigInteger(nf))
         // A published result: the counts the contract accepted with a valid proof of the count.
-        val res = if (cp.state == 3) chain.result(polls, pid) else null
+        val res = if (cp.state == 3) chain.result(polls, pid, cp.numOptions) else null
         if (res != null) log += "chain: result of poll $pollId read from the contract: ${res.counts.joinToString("·")}"
         // Statistics from public counters (Decision #66, point 1), for a closed poll.
         val closedNow = cp.state != 1 || System.currentTimeMillis() / 1000 >= cp.closeTime
@@ -160,13 +160,14 @@ class VoteActivity : Activity() {
         val leaves = JSONArray(); for (i in 0 until n) leaves.put(all.getString(i))   // the newest root: all n leaves (review A4/F-03)
         val entry = s.optJSONObject("text")
         val textJson = entry?.optString("textJson").orEmpty()
-        val textOk = textJson.isNotEmpty() && Chain.hex(Keccak.k256(textJson.toByteArray(Charsets.UTF_8))) == cp.metadataHash
+        val textOk = textJson.isNotEmpty() && Chain.hex(Keccak.k256(textJson.toByteArray(Charsets.UTF_8))) == cp.metadataHash &&
+            optionsMatch(JSONObject(textJson), cp.numOptions)   // a text with another number of options is not used (Decision #91)
         log += "chain: poll ${pollId} read from the contract; ${n} members; text ${if (textOk) "matches the poll's hash" else "NOT verified"}"
         return JSONObject()
             .put("poll", JSONObject().put("pollId", pollId).put("state", STATES.getOrElse(cp.state) { cp.state.toString() })
                 .put("PK", JSONArray().put(cp.PK.first.toString()).put(cp.PK.second.toString()))
                 .put("openTime", cp.openTime.toString()).put("closeTime", cp.closeTime.toString()).put("ctxHash", cp.ctxHash.toString())
-                .put("maxRevotes", cp.maxRevotes)
+                .put("maxRevotes", cp.maxRevotes).put("numOptions", cp.numOptions)
                 .put("policy", JSONObject().put("maxBirthDay", cp.maxBirthDay.toString()).put("minBirthDay", cp.minBirthDay.toString())
                     .put("minExpiryMonth", cp.minExpiryMonth.toString()).put("requiredNat", cp.requiredNat.toString())))
             .put("identity", JSONObject().put("root", idRoot.toString()).put("leaves", leaves))
@@ -177,6 +178,10 @@ class VoteActivity : Activity() {
             .put("result", if (res != null) JSONArray(res.counts.map { it.toString() }) else JSONObject.NULL)
             .put("now", System.currentTimeMillis() / 1000)
     }
+
+    /** Every language of the text has exactly the poll's number of options (Decision #91). */
+    private fun optionsMatch(t: JSONObject, n: Int): Boolean = t.keys().asSequence().filter { it != "category" }
+        .all { k -> t.optJSONObject(k)?.optJSONArray("options")?.length() == n }
 
     /** Reads the poll and the answer recorded for this member. */
     private fun load() {
@@ -202,7 +207,7 @@ class VoteActivity : Activity() {
                 val b = s.optJSONObject("ballot")
                 recorded = if (b != null && b.optInt("count") > 0) native("recorded", JSONObject()
                     .put("member", JSONObject().put("s", m.getJSONObject("member").getString("s")))
-                    .put("poll", JSONObject().put("pollId", p.getString("pollId")).put("PK", p.getJSONArray("PK")))
+                    .put("poll", JSONObject().put("pollId", p.getString("pollId")).put("PK", p.getJSONArray("PK")).put("numOptions", p.getInt("numOptions")))
                     .put("count", b.getInt("count")).put("ballotHash", b.getString("ballotHash"))) else null
                 runOnUiThread { show(s) }
             } catch (e: Throwable) { fail(e, "load") }
@@ -217,7 +222,7 @@ class VoteActivity : Activity() {
     private fun show(s: JSONObject) {
         val p = pollOf(s)
         val text = textOf(s)
-        val opts: JSONArray = text?.optJSONArray("options") ?: JSONArray((1..4).map { "${L10n.t("voteOption")} $it" })
+        val opts: JSONArray = text?.optJSONArray("options") ?: JSONArray((1..p.getInt("numOptions")).map { "${L10n.t("voteOption")} $it" })
         val close = p.getString("closeTime").toLong()
         val open = p.getString("openTime").toLong()
         val now = s.optLong("now", System.currentTimeMillis() / 1000)
@@ -383,7 +388,7 @@ class VoteActivity : Activity() {
                 val count = s.optJSONObject("ballot")?.optInt("count") ?: 0
                 val rec = if (count > 0) native("recorded", JSONObject()
                     .put("member", JSONObject().put("s", m.getJSONObject("member").getString("s")))
-                    .put("poll", JSONObject().put("pollId", p.getString("pollId")).put("PK", p.getJSONArray("PK")))
+                    .put("poll", JSONObject().put("pollId", p.getString("pollId")).put("PK", p.getJSONArray("PK")).put("numOptions", p.getInt("numOptions")))
                     .put("count", count).put("ballotHash", s.getJSONObject("ballot").getString("ballotHash"))) else null
                 if (rec != null && rec.isNull("choice")) { say(L10n.t("voteForeign")); return@Thread }
                 stage = "paths"; say(L10n.t("voteProving"))
@@ -396,6 +401,7 @@ class VoteActivity : Activity() {
                 val pollData = JSONObject().put("pollId", p.getString("pollId")).put("PK", p.getJSONArray("PK"))
                     .put("idRoot", s.getJSONObject("identity").getString("root")).put("revRoot", s.getJSONObject("revocation").getString("root"))
                     .put("ctxHash", p.getString("ctxHash")).put("openTime", p.getString("openTime")).put("policy", p.getJSONObject("policy"))
+                    .put("numOptions", p.getInt("numOptions"))
                 val built = try {
                     native("input", JSONObject().put("member", m.getJSONObject("member")).put("attrs", m.getJSONObject("attrs"))
                         .put("credential", m.getJSONObject("credential")).put("poll", pollData)
@@ -423,7 +429,7 @@ class VoteActivity : Activity() {
                 val pr = out.getJSONObject("proof")
                 val a = pr.getJSONArray("pi_a"); val b = pr.getJSONArray("pi_b"); val c = pr.getJSONArray("pi_c")
                 fun g2(i: Int) = JSONArray().put(b.getJSONArray(i).getString(1)).put(b.getJSONArray(i).getString(0))
-                val prev = rec?.getJSONArray("ct") ?: JSONArray((1..16).map { "0" })
+                val prev = rec?.getJSONArray("ct") ?: JSONArray((1..40).map { "0" })   // 10 slots (Decision #91)
                 val body = JSONObject().put("pollId", p.getString("pollId")).put("nf", nf).put("idRoot", s.getJSONObject("identity").getString("root"))
                     .put("ct", built.getJSONArray("ct")).put("prev", prev)
                     .put("a", JSONArray().put(a.getString(0)).put(a.getString(1))).put("b", JSONArray().put(g2(0)).put(g2(1)))
@@ -440,7 +446,7 @@ class VoteActivity : Activity() {
                     if (slot.count <= count) continue
                     mine = native("recorded", JSONObject()
                         .put("member", JSONObject().put("s", m.getJSONObject("member").getString("s")))
-                        .put("poll", JSONObject().put("pollId", p.getString("pollId")).put("PK", p.getJSONArray("PK")))
+                        .put("poll", JSONObject().put("pollId", p.getString("pollId")).put("PK", p.getJSONArray("PK")).put("numOptions", p.getInt("numOptions")))
                         .put("count", slot.count).put("ballotHash", slot.ballotHash))
                     st = try { verifiedState(p.getString("pollId"), nf!!) } catch (e: Exception) { st }
                     break

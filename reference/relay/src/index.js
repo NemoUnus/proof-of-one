@@ -45,8 +45,8 @@ import { ethers } from "ethers";
 import PILOT_POLLS from "./pilot-polls.json" with { type: "json" };
 
 const ABI = [
-  "function vote(uint256 pollId, uint256 nf, uint256 idRoot, uint256[16] ct, uint256[16] prev, uint256[2] a, uint256[2][2] b, uint256[2] c)",
-  "function getPoll(uint256 pollId) view returns (tuple(address creator, uint256 idRoot, uint256 revRoot, uint256 eligible, uint256[2] tallyPK, uint32 maxBirthDay, uint32 minBirthDay, uint32 minExpiryMonth, uint32 requiredNat, uint16 maxRevotes, uint64 openTime, uint64 closeTime, bytes32 metadataHash, uint256 pollHash, bytes32 trusteeKeysHash, uint8 threshold, uint8 trustees, uint64 resultDeadline, uint8 state))",
+  "function vote(uint256 pollId, uint256 nf, uint256 idRoot, uint256[40] ct, uint256[40] prev, uint256[2] a, uint256[2][2] b, uint256[2] c)",   // 10 slots (Decision #91)
+  "function getPoll(uint256 pollId) view returns (tuple(address creator, uint256 idRoot, uint256 revRoot, uint256 eligible, uint256[2] tallyPK, uint32 maxBirthDay, uint32 minBirthDay, uint32 minExpiryMonth, uint32 requiredNat, uint16 maxRevotes, uint64 openTime, uint64 closeTime, bytes32 metadataHash, uint256 pollHash, bytes32 trusteeKeysHash, uint8 threshold, uint8 trustees, uint64 resultDeadline, uint8 state, uint8 numOptions))",
   "function contextHash(uint256 pollId) view returns (uint256)",
   "function ballots(uint256 pollId, uint256 nf) view returns (bytes28 ballotHash, uint32 count)",
   "function recovered(uint256 pollId, uint256 nf) view returns (bool)",
@@ -83,7 +83,7 @@ const uints = (a, n) => Array.isArray(a) && a.length === n && a.every(isUint);
 export function parseBallot(body, allowedPolls) {
   const { pollId, nf, idRoot, ct, prev, a, b, c } = body || {};
   if (!isUint(pollId) || !allowedPolls.includes(pollId)) throw new Error("this relay does not accept ballots for that poll");
-  if (!isUint(nf) || !isUint(idRoot) || !uints(ct, 16) || !uints(prev, 16) || !uints(a, 2) || !uints(c, 2) || !Array.isArray(b) || b.length !== 2 || !b.every((r) => uints(r, 2)))
+  if (!isUint(nf) || !isUint(idRoot) || !uints(ct, 40) || !uints(prev, 40) || !uints(a, 2) || !uints(c, 2) || !Array.isArray(b) || b.length !== 2 || !b.every((r) => uints(r, 2)))
     throw new Error("malformed ballot");
   return [pollId, nf, idRoot, ct, prev, a, b, c];
 }
@@ -164,7 +164,7 @@ export async function state(url, env, provider) {
     identity: { root: idRoot.toString(), leaves }, revocation: { root: revRoot.toString(), revoked },
     poll: {
       pollId: String(pollId), state: states[Number(p.state)] || String(p.state), PK: p.tallyPK.map(String), openTime: String(p.openTime), closeTime: String(p.closeTime),
-      ctxHash: ctx.toString(), maxRevotes: Number(p.maxRevotes), metadataHash: p.metadataHash, voters: (await polls.distinctVoters(pollId)).toString(),
+      ctxHash: ctx.toString(), maxRevotes: Number(p.maxRevotes), numOptions: Number(p.numOptions), metadataHash: p.metadataHash, voters: (await polls.distinctVoters(pollId)).toString(),
       policy: { maxBirthDay: String(p.maxBirthDay), minBirthDay: String(p.minBirthDay), minExpiryMonth: String(p.minExpiryMonth), requiredNat: String(p.requiredNat) },
     },
     text: pollText(env, pollId), ballot,

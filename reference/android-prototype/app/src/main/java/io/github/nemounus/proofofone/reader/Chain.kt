@@ -33,8 +33,8 @@ class Chain(private val rpc: String = RPC, private val transport: ((String) -> S
     companion object {
         const val RPC = "https://sepolia.base.org"
         const val CHAIN_ID = 84532L
-        /** The polls contract of deployment 6 (reference/testnet/web/plan8.json). */
-        const val POLLS = "0x50Bd199Ff42FaBa4b4Bf5C545a84E91003D51F5F"
+        /** The polls contract of deployment 8 (reference/testnet/web/plan12.json; Decision #91: 2 to 10 options). */
+        const val POLLS = "0x5E92C1fe31d5EAB443A69B78C3fF1fe96e3ac0Ff"
 
         fun selector(sig: String) = hex(Keccak.k256(sig.toByteArray(Charsets.UTF_8))).substring(0, 8)
         fun word(x: BigInteger) = x.toString(16).padStart(64, '0')
@@ -47,7 +47,8 @@ class Chain(private val rpc: String = RPC, private val transport: ((String) -> S
 
     class Poll(val pollId: BigInteger, val idRootAtCreation: BigInteger, val revRootAtCreation: BigInteger, val PK: Pair<BigInteger, BigInteger>,
                val maxBirthDay: Long, val minBirthDay: Long, val minExpiryMonth: Long, val requiredNat: Long, val maxRevotes: Int,
-               val openTime: Long, val closeTime: Long, val metadataHash: String, val state: Int, val ctxHash: BigInteger)
+               val openTime: Long, val closeTime: Long, val metadataHash: String, val state: Int, val ctxHash: BigInteger,
+               val numOptions: Int)   // 2 to 10 (Decision #91)
     class Slot(val ballotHash: String, val count: Int)
     /** A published result: the count for each option, and when it was published (0: not yet). */
     class Result(val counts: List<BigInteger>, val publishedAt: Long)
@@ -80,10 +81,12 @@ class Chain(private val rpc: String = RPC, private val transport: ((String) -> S
 
     fun poll(polls: String, pollId: BigInteger): Poll {
         val w = words(call(polls, selector("getPoll(uint256)") + word(pollId)))
-        if (w.size < 20) throw java.io.IOException("unexpected poll record")
+        if (w.size < 21) throw java.io.IOException("unexpected poll record")
+        val numOptions = big(w[20]).toInt()   // the last field of the record (Decision #91)
+        if (numOptions !in 2..10) throw java.io.IOException("unexpected number of options")
         val ctx = big(words(call(polls, selector("contextHash(uint256)") + word(pollId)))[0])
         return Poll(pollId, big(w[1]), big(w[2]), big(w[4]) to big(w[5]), big(w[6]).toLong(), big(w[7]).toLong(), big(w[8]).toLong(), big(w[9]).toLong(),
-            big(w[10]).toInt(), big(w[11]).toLong(), big(w[12]).toLong(), w[13], big(w[19]).toInt(), ctx)
+            big(w[10]).toInt(), big(w[11]).toLong(), big(w[12]).toLong(), w[13], big(w[19]).toInt(), ctx, numOptions)
     }
     fun address(contract: String, fn: String) = addr(words(call(contract, selector("$fn()")))[0])
     fun uint(contract: String, fn: String) = big(words(call(contract, selector("$fn()")))[0])
@@ -113,13 +116,14 @@ class Chain(private val rpc: String = RPC, private val transport: ((String) -> S
         return Slot(w[0].substring(0, 56), big(w[1]).toInt())
     }
     /**
-     * getResult returns a static struct of 16 words: counts[4], finalBallotChain, transcriptHash,
-     * archiveHash, D[4][2] (8 words), publishedAt. Only the counts and the time are used here.
+     * getResult returns a static struct of 34 words: counts[10], finalBallotChain, transcriptHash,
+     * archiveHash, D[10][2] (20 words), publishedAt (10 slots, Decision #91). Only the counts of
+     * the poll's options and the time are used here.
      */
-    fun result(polls: String, pollId: BigInteger): Result {
+    fun result(polls: String, pollId: BigInteger, numOptions: Int): Result {
         val w = words(call(polls, selector("getResult(uint256)") + word(pollId)))
-        if (w.size < 16) throw java.io.IOException("unexpected result record")
-        return Result((0 until 4).map { big(w[it]) }, big(w[15]).toLong())
+        if (w.size < 34) throw java.io.IOException("unexpected result record")
+        return Result((0 until numOptions).map { big(w[it]) }, big(w[33]).toLong())
     }
 }
 

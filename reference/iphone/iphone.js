@@ -311,7 +311,7 @@
   // back from the ledger before saving. What decides anything is read from the contracts.
   const RELAY = "https://proof-of-one-relay.nemounus.workers.dev";
   const RPC = "https://sepolia.base.org";
-  const POLLS = "0x50Bd199Ff42FaBa4b4Bf5C545a84E91003D51F5F";   // deployment 6, as Chain.POLLS
+  const POLLS = "0x5E92C1fe31d5EAB443A69B78C3fF1fe96e3ac0Ff";   // deployment 8 (Decision #91), as Chain.POLLS
   const SEL = { identity: "2c159a1a", keySetRoot: "3e1d5bb1", leafCount: "30e69fc3", getLeaves: "62ce3a03" };
   const REG = { wasm: "registration.wasm", zkey: "../enrolment-circuit/setup/registration_test.zkey", vkey: "../enrolment-circuit/setup/vkey_test.json" };
   const word = (x) => BigInt(x).toString(16).padStart(64, "0");
@@ -408,14 +408,28 @@
   const PSEL = { getPoll: "1a8cbcaa", contextHash: "2a9fdb1b", revocation: "8597a9c3", root: "ebf0c717", ballots: "ff3aa422",
     getResult: "995e4339", distinctVoters: "bf1be786", totalSubmissions: "78850c68" };
   const STATES = ["None", "Open", "Published", "Final", "Withheld", "Rejected"];
-  const BALLOT = { wasm: "../phone-bench/ballot.wasm", zkey: "../ballot-circuit/setup/ballot_test.zkey", vkey: "../ballot-circuit/setup/vkey_test.json" };
+  // 10 slots per ballot (Decision #91); the key is kept gzipped in the repository (25 MB upload limit)
+  const BALLOT = { wasm: "../phone-bench/ballot.wasm?v=91", zkeyGz: "../ballot-circuit/setup/ballot_test.zkey.gz?v=91", vkey: "../ballot-circuit/setup/vkey_test.json?v=91" };
+  let zkeyMem = null;
+  async function ballotZkey() {
+    if (zkeyMem) return zkeyMem;
+    const r = await fetch(BALLOT.zkeyGz);
+    if (!r.ok) throw new Error("the ballot key could not be loaded (" + r.status + ")");
+    let data = new Uint8Array(await r.arrayBuffer());
+    // gzip unless the server already unpacked it (Content-Encoding)
+    if (data[0] === 0x1f && data[1] === 0x8b && typeof DecompressionStream === "undefined") throw new Error("this browser is too old for the ballot proof (iOS 16.4 or later is needed)");
+    if (data[0] === 0x1f && data[1] === 0x8b) data = new Uint8Array(await new Response(new Blob([data]).stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer());
+    return (zkeyMem = { type: "mem", data });
+  }
   const hexw = (x) => x.toString(16).padStart(64, "0");
   async function chainPoll(pollId) {
     const w = await ethCall(POLLS, PSEL.getPoll + word(pollId));
-    if (w.length < 20) throw new Error("unexpected poll record");
+    if (w.length < 21) throw new Error("unexpected poll record");
+    const numOptions = Number(w[20]);   // Decision #91: last field of the record
+    if (!(numOptions >= 2 && numOptions <= 10)) throw new Error("unexpected number of options");
     const ctx = (await ethCall(POLLS, PSEL.contextHash + word(pollId)))[0];
     return { pollId: String(pollId), PK: [String(w[4]), String(w[5])], policy: { maxBirthDay: String(w[6]), minBirthDay: String(w[7]), minExpiryMonth: String(w[8]), requiredNat: String(w[9]) },
-      maxRevotes: Number(w[10]), openTime: String(w[11]), closeTime: String(w[12]), metadataHash: hexw(w[13]), state: STATES[Number(w[19])] || String(w[19]), ctxHash: String(ctx) };
+      maxRevotes: Number(w[10]), openTime: String(w[11]), closeTime: String(w[12]), metadataHash: hexw(w[13]), state: STATES[Number(w[19])] || String(w[19]), ctxHash: String(ctx), numOptions };
   }
   async function slot(pollId, nf) {
     const w = await ethCall(POLLS, PSEL.ballots + word(pollId) + word(nf));
@@ -506,13 +520,15 @@
     const closedNow = p.state !== "Open" || Date.now() / 1000 >= Number(p.closeTime);
     let stats = null, result = null;
     if (closedNow) stats = { voters: Number((await ethCall(POLLS, PSEL.distinctVoters + word(pollId)))[0]), submissions: Number((await ethCall(POLLS, PSEL.totalSubmissions + word(pollId)))[0]), members: n };
-    if (p.state === "Final") result = (await ethCall(POLLS, PSEL.getResult + word(pollId))).slice(0, 4).map(Number);
+    if (p.state === "Final") result = (await ethCall(POLLS, PSEL.getResult + word(pollId))).slice(0, p.numOptions).map(Number);
     const s = await relayGet("/state?poll=" + pollId);
     if (String(s.polls).toLowerCase() !== POLLS.toLowerCase()) throw new Error("the relay serves another polls contract than this page's");
     const all = s.identity.leaves;
     if (all.length < n) throw new Error("the relay's list of members is behind the ledger; try again in a minute");
     const textJson = s.text && s.text.textJson || "";
-    const text = textJson && PoOBallot.keccakText(textJson) === p.metadataHash ? JSON.parse(textJson) : null;
+    let text = textJson && PoOBallot.keccakText(textJson) === p.metadataHash ? JSON.parse(textJson) : null;
+    // a text whose options do not match the poll's number of options is not used (Decision #91)
+    if (text && !Object.keys(text).filter((l) => l !== "category").every((l) => Array.isArray(text[l].options) && text[l].options.length === p.numOptions)) text = null;
     return { p, identity: { root: idRoot, leaves: all.slice(0, n) }, revocation: { root: revRoot, revoked: s.revocation.revoked }, ballot: b, text, stats, result };
   }
 
@@ -532,7 +548,7 @@
   }
   function render() {
     const { st, rec } = cur, p = st.p, txt = textOf(st.text);
-    const opts = txt ? txt.options : [1, 2, 3, 4].map((i) => "#" + i);
+    const opts = txt ? txt.options : Array.from({ length: p.numOptions }, (_, i) => "#" + (i + 1));
     $("pq").textContent = txt ? txt.question : t("unverified");
     const now = Date.now() / 1000, open = p.state === "Open" && now < Number(p.closeTime);
     const mine = rec && rec.choice !== null ? rec.choice : null;
@@ -587,19 +603,19 @@
       let built;
       try {
         built = PoOBallot.ballotInput({ member: m.member, attrs: m.attrs, credential: m.credential, choice, revision: count, idPath, rev,
-          poll: { pollId: p.pollId, PK: p.PK, idRoot: st.identity.root, revRoot: st.revocation.root, ctxHash: p.ctxHash, openTime: p.openTime, policy: p.policy } });
+          poll: { pollId: p.pollId, PK: p.PK, idRoot: st.identity.root, revRoot: st.revocation.root, ctxHash: p.ctxHash, openTime: p.openTime, policy: p.policy, numOptions: p.numOptions } });
       } catch (e) {
         const msg = e.message || "";
         throw new Error(/issued after/.test(msg) ? t("late") : /age range|policy/.test(msg) ? t("notEligible") : msg);
       }
       if (built.nf !== cur.nf) throw new Error("nullifier mismatch");
       const t0 = Date.now();
-      const { proof, publicSignals } = await snarkjs.groth16.fullProve(built.input, BALLOT.wasm, BALLOT.zkey);
+      const { proof, publicSignals } = await snarkjs.groth16.fullProve(built.input, BALLOT.wasm, await ballotZkey());
       const vk = await (await fetch(BALLOT.vkey)).json();
       if (!(await snarkjs.groth16.verify(vk, publicSignals, proof)) || publicSignals[1] !== cur.nf || publicSignals[2] !== st.identity.root) throw new Error("π_vote did not verify in this browser");
       const ms = Date.now() - t0;
       const b = proof.pi_b;
-      const body = { pollId: p.pollId, nf: cur.nf, idRoot: st.identity.root, ct: built.ct, prev: rec ? rec.ct : new Array(16).fill("0"),
+      const body = { pollId: p.pollId, nf: cur.nf, idRoot: st.identity.root, ct: built.ct, prev: rec ? rec.ct : new Array(40).fill("0"),
         a: proof.pi_a.slice(0, 2), b: [[b[0][1], b[0][0]], [b[1][1], b[1][0]]], c: proof.pi_c.slice(0, 2) };
       say(t("sending"));
       const r = await fetch(RELAY + "/", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
@@ -626,7 +642,7 @@
   async function showFull() {
     show("s-full"); const box = $("fullText"); box.innerHTML = ""; say(t("making"));
     try {
-      const blocks = await (await fetch("consent-v0.8-" + (lang === "fa" ? "fa" : "en") + ".json?v=230")).json();
+      const blocks = await (await fetch("consent-v0.8-" + (lang === "fa" ? "fa" : "en") + ".json?v=231")).json();
       box.dir = lang === "fa" ? "rtl" : "ltr";
       for (const b of blocks) {
         let e;

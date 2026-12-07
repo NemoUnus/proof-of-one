@@ -36,7 +36,9 @@ class EnrolService(private val base: String = BASE) {
     fun signer(dscBase64: String, suite: Int) = call("POST", "/signer", JSONObject().put("dsc", dscBase64).put("suite", suite))
     fun path(leaf: String) = call("GET", "/path?leaf=$leaf")
     // Decision #83: three blinded points (person, document and name key)
-    fun evaluate(session: String, pB: Any, dB: Any, nB: Any) = call("POST", "/evaluate", JSONObject().put("session", session).put("pB", pB).put("dB", dB).put("nB", nB))
+    /** This app's versionCode (as in build.gradle.kts), sent so that the service can refuse older apps (MIN_APP, Decision #91). */
+    val APP_VERSION = 34
+    fun evaluate(session: String, pB: Any, dB: Any, nB: Any) = call("POST", "/evaluate", JSONObject().put("session", session).put("pB", pB).put("dB", dB).put("nB", nB).put("app", APP_VERSION))
     /** On the relay (Decision #61): a registration on the identity registry. */
     fun register(body: JSONObject) = call("POST", "/register", body)
     /** On the relay: its configuration (the polls it accepts, the identity registry). */
