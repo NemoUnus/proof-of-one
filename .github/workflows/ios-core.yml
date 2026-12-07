@@ -60,6 +60,8 @@ jobs:
       - name: C interface on the Mac (Apple silicon)
         working-directory: reference/native-prover
         run: |
+          # the key is kept gzipped since Decision #91; the simulator step below uses it too
+          gunzip -k -f ../ballot-circuit/setup/ballot_test.zkey.gz
           cargo rustc --release --locked --lib --crate-type staticlib
           clang -O2 -mmacosx-version-min=13.0 -I include test/ffi_test.c target/release/libpoo_native_prover.a \
             -framework Security -framework CoreFoundation -o ffi_test_mac
