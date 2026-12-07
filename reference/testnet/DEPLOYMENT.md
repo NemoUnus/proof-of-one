@@ -269,3 +269,19 @@ Prepared by `plan11.js` (`web/plan11.json`). π_doc now proves a third keyed fin
 The planned address assumes that the deployer has sent 27 transactions (read by the plan page on 2 December 2026). If the plan page says otherwise, it stops before sending anything; the plan is then made again with the right number (`node plan11.js web/plan10.json <nonce>`). The earlier DocVerifier stays deployed as `DocVerifierV1` and is no longer used. After the step: the enrolment service's `DOC_VERIFIER` is set to the new address, its D1 tables are changed with `reference/enrol-service/scripts/migrate-83.sql`, and the service of this update is deployed. Members enrolled before keep their memberships; their name key is empty. **Sent on 2 December 2026** (the deployer's transaction 27); D1 tables changed and `DOC_VERIFIER` set the same day, also in `wrangler.toml`, whose variables replace the dashboard's on each deployment from the repository.
 
 **Review of v0.19 (A1, A2, A6), 2 December 2026.** Since v0.19.1, the service checks π_doc inside the Worker with `keys/doc_s2_vkey.json`; the DocVerifier above is a public reference only, and `RPC_URL`/`RPC_FALLBACKS` can be deleted from the dashboard. A member enrolled before deployment 7 gets the name key when enrolling again with the same passport (answered with the backup). Before volunteers: `SELECT count(*) FROM members WHERE fn IS NULL` must be 0. For any later change of the D1 tables: first take a Time Travel bookmark (`wrangler d1 time-travel info proof-of-one-enrol`), run the script once with `wrangler d1 execute proof-of-one-enrol --remote --file <script>`, and never run `migrate-83.sql` again (it has been applied; a second run would empty every name key).
+
+
+## Deployment 8: polls with 2 to 10 options (Decision #91)
+
+Prepared by `plan12.js` (`web/plan12.json`, start nonce 28; [design note](../../docs/specs/up-to-ten-options-v0.1.md)). Every ballot has 10 slots and a poll declares how many it uses. Six contract creations:
+
+| Step | What | Planned address |
+|---|---|---|
+| 1 | Poseidon(4), for `pollHash` with the number of options | `0x35BE4E91A4F7bDc3Ce46dd8A73ea1d69A26b73dF` |
+| 2 | Groth16Verifier (π_vote, 10 slots; reproducible TEST-ONLY key) | `0x56AA9E2dF399e7F8d145DdC5A359E4eb8302a671` |
+| 3 | BallotBatchVerifier (the same key, batched) | `0xCaCD109AcF4346e2D0364D2473e84fB27C74Ea35` |
+| 4 | RecoveryVerifier (π_recover, 10 slots) | `0x6B653bCe12E66e82675d0D76324748aA2B85687A` |
+| 5 | TallyVerifier (π_tally, five slots from `j0`) | `0x8d4F02c3101e8563043b2A4B49Da1e50061CC887` |
+| 6 | ProofOfOnePolls (Decision #91) | `0x5E92C1fe31d5EAB443A69B78C3fF1fe96e3ac0Ff` |
+
+Reused from deployment 6: IdentityRegistry `0x945cBfd04c6Bda5E2eC3Ce48d0Ce52cDFbA3784b` and RevocationRegistry `0xb89Eff017fd6d29276937546E91aa267D65250B5`, so every registered membership stays valid; Poseidon(3) and Poseidon(5). Replayed on a local chain as the deployer with nonce 28 (`verify-plan.js … impersonate`): all six at the planned addresses, about 15.3 million gas in all. The planned addresses assume that the deployer has sent 28 transactions (basescan, 7 December 2026); if the plan page says otherwise, it stops before sending anything. The polls of deployment 6 (pilot polls 1–4) stay where they are; their results are not published (founder, 7 December 2026: only the founder answered them, and publication with π_tally was tested before). After the steps: the relay, app v0.22 and the iPhone page point at the new polls contract, and the enrolment service's `MIN_APP` rises to app v0.22.
