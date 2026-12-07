@@ -65,11 +65,14 @@ async function create(opts = {}) {
   // One-hot vector v (v_choice = 1, others 0); each position encrypted as
   // C_j = (r_j·G, v_j·G + r_j·PK). Returns the ciphertexts and the randomness r,
   // which the voter keeps for the receipt window (decision #7) and then deletes.
-  function encryptBallot(PK, k, choice) {
-    if (!Number.isInteger(choice) || choice < 0 || choice >= k) throw new Error("choice out of range");
+  // k slots; the poll uses the first n of them (Decision #91). A slot from n on holds no vote
+  // and no randomness, so its ciphertext is the identity point.
+  function encryptBallot(PK, k, choice, n = k) {
+    if (!Number.isInteger(n) || n < 1 || n > k) throw new Error("number of options out of range");
+    if (!Number.isInteger(choice) || choice < 0 || choice >= n) throw new Error("choice out of range");
     const r = [], Cs = [];
     for (let j = 0; j < k; j++) {
-      const rj = randScalar();
+      const rj = j < n ? randScalar() : 0n;
       const vj = j === choice ? 1n : 0n;
       r.push(rj);
       Cs.push({ A: mul(G, rj), B: add(vj ? G : O, mul(PK, rj)) });

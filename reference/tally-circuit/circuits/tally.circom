@@ -4,10 +4,10 @@ pragma circom 2.1.6;
 // finding 3). Reference circuit, TEST SETUP ONLY, not audited.
 //
 // Proves that the published counts are the correct decryption of the poll's encrypted totals:
-// for t trustees and K options,
+// for t trustees and K ballot slots, starting at slot j0 (Decision #91: five slots per proof),
 //   1. every partial decryption D_ij carries a valid Chaum–Pedersen proof (T1_ij, T2_ij, z_ij)
 //      that log_G(PK_i) = log_{A_j}(D_ij), with the Fiat–Shamir challenge
-//      c = Poseidon(2, pollId, j, G, PK_i, A_j, D_ij, T1_ij, T2_ij);
+//      c = Poseidon(2, pollId, j, G, PK_i, A_j, D_ij, T1_ij, T2_ij), j the slot's number in the ballot;
 //   2. D_ij, T1_ij and T2_ij lie in the prime-order subgroup (each is 8 times a point the
 //      prover supplies; 8·E is exactly that subgroup, identity included);
 //   3. D_j = Σ λ_i·D_ij, with the Lagrange coefficients λ_i given by the contract;
@@ -124,6 +124,9 @@ template Dleq() {
 template Tally(t, K) {
     // public
     signal input pollId;
+    signal input j0;                 // the first ballot slot this proof covers (0 or 5; Decision #91).
+                                     // NOT constrained here: the contract sets it, and any other
+                                     // verifier must set it itself (review of #91, L1).
     signal input A[K][2];
     signal input B[K][2];
     signal input counts[K];
@@ -151,7 +154,7 @@ template Tally(t, K) {
 
             dl[i][j] = Dleq();
             dl[i][j].pollId <== pollId;
-            dl[i][j].j <== j;
+            dl[i][j].j <== j0 + j;          // the slot's own number in the ballot
             dl[i][j].PK <== PK[i];
             dl[i][j].A <== A[j];
             dl[i][j].D <== Dij[i][j];
@@ -186,4 +189,7 @@ template Tally(t, K) {
     }
 }
 
-component main {public [pollId, A, B, counts, PK, lambda, D]} = Tally(3, 4);
+// Five slots per proof (Decision #91): a ballot has 10 slots; a poll with n ≤ 5 options needs the
+// proof for slots 0–4 only, a poll with n > 5 also the proof for slots 5–9. Ten slots in one proof
+// would need 343,250 constraints, above the 2^18 of the test setup.
+component main {public [pollId, j0, A, B, counts, PK, lambda, D]} = Tally(3, 5);

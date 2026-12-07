@@ -21,34 +21,46 @@ const satisfies = async (inp) => {
 };
 const clone = (x) => JSON.parse(JSON.stringify(x));
 
+const pad = (a, z) => [...a, ...Array(10 - a.length).fill(z)];
+
 test.before(async () => {
   P = await create({ dleq: "poseidon" });
   keys = P.dkg(5, 3, 7n);
-  // a poll with 6 voters: choices 0, 1, 1, 3, 1, 0
-  const choices = [0, 1, 1, 3, 1, 0];
-  const ballots = choices.map((c) => P.encryptBallot(keys.PK, 4, c).C);
-  const agg = P.aggregate(ballots, 4);
+  // a seven-option poll (10 slots, 7 used; Decision #91) with 7 voters: choices 0, 1, 1, 6, 1, 0, 5
+  const choices = [0, 1, 1, 6, 1, 0, 5];
+  const ballots = choices.map((c) => P.encryptBallot(keys.PK, 10, c, 7).C);
+  const agg = P.aggregate(ballots, 10);
   const partials = keys.shares.slice(1, 4).map((sh) => ({ index: sh.index, parts: P.partialDecrypt(sh, keys.publicShares[sh.index - 1].PK, agg, 7n) }));
-  const counts = P.combine(agg, partials, 3, 6);
-  assert.deepEqual(counts, [2n, 3n, 0n, 1n]);
+  const counts = P.combine(agg, partials, 3, 7);
+  assert.deepEqual(counts, [2n, 3n, 0n, 0n, 0n, 1n, 1n, 0n, 0n, 0n]);
   poll = { pollId: 7n, agg, publicShares: keys.publicShares, partials, counts };
 });
 
-test("an honest result satisfies the circuit", async () => {
+test("an honest result satisfies the circuit, for slots 0–4 and for slots 5–9", async () => {
   assert.ok(await satisfies(tallyInput(P, poll)));
+  assert.ok(await satisfies(tallyInput(P, { ...poll, j0: 5 })));
+  // the slots outside the poll are the identity point in the totals
+  for (let j = 7; j < 10; j++) assert.ok(P.curve.eq(poll.agg[j].A, P.curve.O) && P.curve.eq(poll.agg[j].B, P.curve.O));
+});
+
+test("a proof for slots 5–9 cannot be presented as one for slots 0–4, or the reverse", async () => {
+  // the Chaum–Pedersen challenges hold the slot's own number (j0 + j)
+  assert.equal(await satisfies({ ...clone(tallyInput(P, { ...poll, j0: 5 })), j0: "0" }), false);
+  assert.equal(await satisfies({ ...clone(tallyInput(P, poll)), j0: "5" }), false);
+  assert.throws(() => tallyInput(P, { ...poll, j0: 3 }), /j0/);
 });
 
 test("wrong counts, a forged partial, a wrong key or a wrong poll do not", async () => {
   const good = tallyInput(P, poll);
   // counts with the right sum but wrong split
-  assert.equal(await satisfies({ ...clone(good), counts: ["3", "2", "0", "1"] }), false);
+  assert.equal(await satisfies({ ...clone(good), counts: ["3", "2", "0", "0", "0"] }), false);
   // a forged partial decryption that still combines to the published D (the attack of the
   // contract tests): D and counts consistent, proof of trustee 1 invalid
   const { mul, add, sub, G, coords } = P.curve;
-  const fake = [3n, 2n, 0n, 1n];
+  const fake = [3n, 2n, 0n, 0n, 0n];
   const S = poll.partials.map((p) => p.index), lam = S.map((i) => P.lagrange0(i, S));
   const forged = clone(good);
-  for (let j = 0; j < 4; j++) {
+  for (let j = 0; j < 5; j++) {
     const Dfake = sub(poll.agg[j].B, mul(G, fake[j]));
     const rest = add(mul(poll.partials[1].parts[j].D, lam[1]), mul(poll.partials[2].parts[j].D, lam[2]));
     const D0 = mul(sub(Dfake, rest), P.modInv(lam[0]));
@@ -66,22 +78,29 @@ test("wrong counts, a forged partial, a wrong key or a wrong poll do not", async
   // a wrong Lagrange coefficient
   const wrongLam = clone(good); wrongLam.lambda[0] = String(BigInt(good.lambda[0]) + 1n);
   assert.equal(await satisfies(wrongLam), false);
+  // a vote claimed in an empty slot of the second half (slot 8 of a seven-option poll)
+  const second = clone(tallyInput(P, { ...poll, j0: 5 }));
+  second.counts[3] = "1";
+  assert.equal(await satisfies(second), false);
 });
 
 test("a poll without ballots: identity totals and identity partials", async () => {
   const O = P.curve.O;
-  const agg = Array.from({ length: 4 }, () => ({ A: O, B: O }));
+  const agg = Array.from({ length: 10 }, () => ({ A: O, B: O }));
   const partials = keys.shares.slice(0, 3).map((sh) => ({ index: sh.index, parts: P.partialDecrypt(sh, keys.publicShares[sh.index - 1].PK, agg, 9n) }));
-  assert.ok(await satisfies(tallyInput(P, { pollId: 9n, agg, publicShares: keys.publicShares, partials, counts: [0n, 0n, 0n, 0n] })));
+  for (const j0 of [0, 5])
+    assert.ok(await satisfies(tallyInput(P, { pollId: 9n, agg, publicShares: keys.publicShares, partials, counts: pad([], 0n), j0 })));
 });
 
 test("with the test key: prove and verify", { skip: !fs.existsSync(ZKEY) && "no test key yet (scripts/setup-test.sh)" }, async () => {
-  const inp = tallyInput(P, poll);
-  const t0 = Date.now();
-  const { proof, publicSignals: ps } = await snarkjs.groth16.fullProve(inp, WASM, ZKEY);
-  console.log(`π_tally proved in ${((Date.now() - t0) / 1000).toFixed(1)} s`);
-  assert.deepEqual(ps, publicSignals(inp));
-  assert.ok(await snarkjs.groth16.verify(JSON.parse(fs.readFileSync(VKEY, "utf8")), ps, proof));
+  for (const j0 of [0, 5]) {
+    const inp = tallyInput(P, { ...poll, j0 });
+    const t0 = Date.now();
+    const { proof, publicSignals: ps } = await snarkjs.groth16.fullProve(inp, WASM, ZKEY);
+    console.log(`π_tally (slots ${j0}–${j0 + 4}) proved in ${((Date.now() - t0) / 1000).toFixed(1)} s`);
+    assert.deepEqual(ps, publicSignals(inp));
+    assert.ok(await snarkjs.groth16.verify(JSON.parse(fs.readFileSync(VKEY, "utf8")), ps, proof));
+  }
 });
 
 test.after(async () => { if (globalThis.curve_bn128) await globalThis.curve_bn128.terminate(); });

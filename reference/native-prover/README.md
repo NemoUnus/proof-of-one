@@ -69,7 +69,7 @@ End to end on a server (2 cores): a synthetic suite-2 passport's input built by 
 - `src/fingerprint.rs` — the phone's side of the fingerprint OPRF (above); `src/bin/fp-check.rs` — `fp-check <fp_helper.graph> <vectors.json>`.
 - `src/bin/doc-prove.rs` — `doc-prove <pk_c.bin> <matrices.gz> <document_s2.graph> <dsc_test_tree_s2.graph> <inputs.json>`: π_doc from inputs, as the app does it.
 - `src/main.rs` — `poo-prove`, a command-line timer: `poo-prove <graph> <zkey> <inputs.json> <proof.json> <public.json> [runs]`.
-- `graphs/ballot.graph` — witness graph of `../ballot-circuit/circuits/ballot.circom` (sha256 `cdd5d77ba663d956b17e90e2d586392a2b0c0a12d70ba2736792c876d1b01064`). The build is reproducible; rebuild it with `build-circuit` from circom-witnesscalc v0.3.0:
+- `graphs/ballot.graph` — witness graph of `../ballot-circuit/circuits/ballot.circom` (sha256 `2c76bc5fa91f0ac6201b150ab35272e642fe7ebf2654983d9497a7ca65ca5208`). The build is reproducible; rebuild it with `build-circuit` from circom-witnesscalc v0.3.0:
 
 ```bash
 build-circuit circuits/ballot.circom ballot.graph -l node_modules -l node_modules/circomlib/circuits -l circuits   # in ../ballot-circuit

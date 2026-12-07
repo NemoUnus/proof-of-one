@@ -29,7 +29,7 @@ const E = require("../enrolment-circuit/src/enrolment");
 const ROOT = path.join(__dirname, "..");
 const SNARK_FIELD = 21888242871839275222246405745257275088548364400416034343698204186575808495617n;
 const ZK = {
-  ballot: path.join(ROOT, "ballot-circuit", "setup", "ballot_test.zkey"),
+  ballot: require("../ballot-circuit/src/zkey").zkey("ballot_test.zkey"),
   reg: path.join(ROOT, "enrolment-circuit", "setup", "registration_test.zkey"),
   batch: path.join(ROOT, "enrolment-circuit", "setup", "batch_test.zkey"),
 };

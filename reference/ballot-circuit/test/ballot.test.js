@@ -13,11 +13,13 @@ const A = require("../src/attrs");
 const { IncrementalTree, RevocationTree } = require("../src/trees");
 const { createVerifiedPoll } = require("../src/submit");
 
-const ZKEY = path.join(__dirname, "..", "setup", "ballot_test.zkey");
+const ZKEY = require("../src/zkey").zkey("ballot_test.zkey");   // kept gzipped (Decision #91)
 const VKEY = JSON.parse(fs.readFileSync(path.join(__dirname, "..", "setup", "vkey_test.json"), "utf8"));
 const TODAY = [2026, 10, 23];
 const POLICY = { ...A.ageRange(TODAY, { minAge: 18 }), minExpiryMonth: 24330, requiredNat: 0 };
 const POLL = 1001n, CTX = 777n, OPEN = 1795000000n; // the poll's opening time (Decision #62)
+const N = 4; // options of the test poll; every ballot has B.K = 10 slots (Decision #91)
+const slots = (...v) => [...v, ...Array(B.K - v.length).fill("0")];
 
 let P, keys, idTree, revTree, members;
 const handle = () => BigInt("0x" + crypto.randomBytes(31).toString("hex")); // < 2^248
@@ -48,32 +50,32 @@ test.before(async () => {
 });
 
 const ballotFor = (m, choice, extra = {}) =>
-  B.buildBallot(P, { pollId: POLL, PK: keys.PK, policy: POLICY, ctxHash: CTX, openTime: OPEN, member: m, leafIndex: m.index, idTree, revTree, choice, ...extra });
+  B.buildBallot(P, { pollId: POLL, PK: keys.PK, policy: POLICY, ctxHash: CTX, openTime: OPEN, numOptions: N, member: m, leafIndex: m.index, idTree, revTree, choice, ...extra });
 
 test("honest ballot: proof verifies against public inputs rebuilt by the verifier", async () => {
   const b = ballotFor(members[0], 2);
   const { proof } = await B.prove(b.input, ZKEY);
-  const signals = B.publicSignals(P, { idRoot: idTree.root, revRoot: revTree.root, pollId: POLL, nf: b.nf, PK: keys.PK, policy: POLICY, ctxHash: CTX, openTime: OPEN, C: b.C });
+  const signals = B.publicSignals(P, { idRoot: idTree.root, revRoot: revTree.root, pollId: POLL, nf: b.nf, PK: keys.PK, policy: POLICY, ctxHash: CTX, openTime: OPEN, numOptions: N, C: b.C });
   assert.equal(await B.verify(VKEY, signals, proof), true);
 });
 
 test("cannot prove a two-hot ballot (1,1,0,0)", async () => {
-  await witnessFails({ ...ballotFor(members[0], 0).input, v: ["1", "1", "0", "0"] });
+  await witnessFails({ ...ballotFor(members[0], 0).input, v: slots("1", "1", "0", "0") });
 });
 
 test("cannot prove the vote-shifting ballot (+2,−1,0,0) from the tally tests", async () => {
   // −1 is represented as p − 1 in the BN254 scalar field, which is neither 0 nor 1
   const minusOne = (P.curve.F.p - 1n).toString();
-  await witnessFails({ ...ballotFor(members[0], 0).input, v: ["2", minusOne, "0", "0"] });
+  await witnessFails({ ...ballotFor(members[0], 0).input, v: slots("2", minusOne, "0", "0") });
 });
 
 test("cannot prove an empty ballot (0,0,0,0)", async () => {
-  await witnessFails({ ...ballotFor(members[0], 0).input, v: ["0", "0", "0", "0"] });
+  await witnessFails({ ...ballotFor(members[0], 0).input, v: slots() });
 });
 
 test("ciphertexts must encrypt the proven choice", async () => {
   const b = ballotFor(members[0], 1);
-  await witnessFails({ ...b.input, v: ["1", "0", "0", "0"] });
+  await witnessFails({ ...b.input, v: slots("1") });
 });
 
 test("per-poll values cannot be changed without changing pollHash", async () => {
@@ -130,15 +132,16 @@ test("an age range (18–24): too old or too young cannot be proven; inside the 
 test("tampering with a public input after proving makes verification fail", async () => {
   const b = ballotFor(members[0], 3);
   const { proof } = await B.prove(b.input, ZKEY);
-  const base = { idRoot: idTree.root, revRoot: revTree.root, pollId: POLL, nf: b.nf, PK: keys.PK, policy: POLICY, ctxHash: CTX, openTime: OPEN, C: b.C };
-  const swapped = [b.C[1], b.C[0], b.C[2], b.C[3]];
+  const base = { idRoot: idTree.root, revRoot: revTree.root, pollId: POLL, nf: b.nf, PK: keys.PK, policy: POLICY, ctxHash: CTX, openTime: OPEN, numOptions: N, C: b.C };
+  const swapped = [b.C[1], b.C[0], ...b.C.slice(2)];
   assert.equal(await B.verify(VKEY, B.publicSignals(P, { ...base, C: swapped }), proof), false, "swapped ciphertexts");
   assert.equal(await B.verify(VKEY, B.publicSignals(P, { ...base, ctxHash: CTX + 1n }), proof), false, "other context");
   assert.equal(await B.verify(VKEY, B.publicSignals(P, { ...base, pollId: POLL + 1n }), proof), false, "other poll");
+  assert.equal(await B.verify(VKEY, B.publicSignals(P, { ...base, numOptions: N + 1 }), proof), false, "another number of options");
 });
 
 test("end to end: verified submissions, re-vote, tally and recount", async () => {
-  const poll = createVerifiedPoll(P, { pollId: POLL, PK: keys.PK, policy: POLICY, idRoot: idTree.root, revRoot: revTree.root, openTime: OPEN, eligible: 3, vkey: VKEY });
+  const poll = createVerifiedPoll(P, { pollId: POLL, numOptions: N, PK: keys.PK, policy: POLICY, idRoot: idTree.root, revRoot: revTree.root, openTime: OPEN, eligible: 3, vkey: VKEY });
   const send = async (b) => {
     const { proof } = await B.prove(b.input, ZKEY);
     await poll.submit({ nf: b.nf, C: b.C, ctxHash: CTX, openTime: OPEN, proof });
@@ -151,17 +154,17 @@ test("end to end: verified submissions, re-vote, tally and recount", async () =>
   await assert.rejects(poll.submit({ nf: b2.nf, C: b2.C, ctxHash: CTX, openTime: OPEN, proof }), /rejected/);
   poll.ledger.close();
   const { counted } = P.replay(poll.ledger.events);
-  const agg = P.aggregate(counted, 4);
+  const agg = P.aggregate(counted, B.K);
   const partials = keys.shares.map((sh) => ({ index: sh.index, parts: P.partialDecrypt(sh, keys.publicShares[sh.index - 1].PK, agg, POLL) }));
   const counts = P.combine(agg, partials, 2, poll.ledger.distinctVoters);
-  assert.deepEqual(counts, [0n, 0n, 0n, 1n]);
+  assert.deepEqual(counts, [0n, 0n, 0n, 1n, 0n, 0n, 0n, 0n, 0n, 0n]);
   assert.ok(P.checkResult(poll.ledger, { chain: poll.ledger.chain, counts }).ok);
 });
 
 // ---------------------------------------------------- several nationalities (Decision #30)
 const regional = (requiredNat) => ({ ...POLICY, requiredNat });
 const ballotUnder = (m, policy, extra = {}) =>
-  B.buildBallot(P, { pollId: POLL, PK: keys.PK, policy, ctxHash: CTX, openTime: OPEN, member: m, leafIndex: m.index, idTree, revTree, choice: 0, ...extra });
+  B.buildBallot(P, { pollId: POLL, PK: keys.PK, policy, ctxHash: CTX, openTime: OPEN, numOptions: N, member: m, leafIndex: m.index, idTree, revTree, choice: 0, ...extra });
 
 test("two nationalities: a valid proof for the region of each, without revealing the other", async () => {
   const dual = members[4];
@@ -169,9 +172,9 @@ test("two nationalities: a valid proof for the region of each, without revealing
     const policy = regional(nat);
     const b = ballotUnder(dual, policy);
     const { proof } = await B.prove(b.input, ZKEY);
-    const signals = B.publicSignals(P, { idRoot: idTree.root, revRoot: revTree.root, pollId: POLL, nf: b.nf, PK: keys.PK, policy, ctxHash: CTX, openTime: OPEN, C: b.C });
+    const signals = B.publicSignals(P, { idRoot: idTree.root, revRoot: revTree.root, pollId: POLL, nf: b.nf, PK: keys.PK, policy, ctxHash: CTX, openTime: OPEN, numOptions: N, C: b.C });
     assert.equal(await B.verify(VKEY, signals, proof), true, `region ${nat}`);
-    assert.equal(signals.length, 19, "public inputs do not include any nationality");
+    assert.equal(signals.length, 43, "public inputs do not include any nationality");
   }
 });
 
@@ -204,7 +207,7 @@ test("a member registered after the poll opened answers it, proving against the 
   late.index = idTree.insert(B.memberLeaf(P, late));
   const b = ballotFor(late, 1);
   const { proof } = await B.prove(b.input, ZKEY);
-  const base = { revRoot: revTree.root, pollId: POLL, nf: b.nf, PK: keys.PK, policy: POLICY, ctxHash: CTX, openTime: OPEN, C: b.C };
+  const base = { revRoot: revTree.root, pollId: POLL, nf: b.nf, PK: keys.PK, policy: POLICY, ctxHash: CTX, openTime: OPEN, numOptions: N, C: b.C };
   assert.equal(await B.verify(VKEY, B.publicSignals(P, { ...base, idRoot: idTree.root }), proof), true);
   assert.equal(await B.verify(VKEY, B.publicSignals(P, { ...base, idRoot: older }), proof), false, "the proof names the root it used");
 });
@@ -217,7 +220,7 @@ test("a re-issued identity answers only polls opened after it was issued", async
   await witnessFails(forged);                                     // the leaf holds the real notBefore
   const later = ballotFor(re, 0, { openTime: OPEN + 3600n });      // a poll opened an hour later
   const { proof } = await B.prove(later.input, ZKEY);
-  const signals = B.publicSignals(P, { idRoot: idTree.root, revRoot: revTree.root, pollId: POLL, nf: later.nf, PK: keys.PK, policy: POLICY, ctxHash: CTX, openTime: OPEN + 3600n, C: later.C });
+  const signals = B.publicSignals(P, { idRoot: idTree.root, revRoot: revTree.root, pollId: POLL, nf: later.nf, PK: keys.PK, policy: POLICY, ctxHash: CTX, openTime: OPEN + 3600n, numOptions: N, C: later.C });
   assert.equal(await B.verify(VKEY, signals, proof), true);
 });
 
@@ -227,7 +230,7 @@ test("ballot randomness from the secret: the same revision and answer give the s
   assert.deepEqual(a.input.CA, b.input.CA);
   assert.deepEqual(a.input.CB, b.input.CB);                       // identical: equality is all two copies reveal
   assert.notDeepEqual(a.input.CA, c.input.CA);
-  const r = B.ballotRandomness(P, m.s, POLL, 0, 2);
+  const r = B.ballotRandomness(P, m.s, POLL, 0, 2, N);
   assert.deepEqual(r.map(String), a.input.r);
 });
 
@@ -236,10 +239,10 @@ test("review of deployment 5 (A2/F-01): two different answers never share random
   // count can all lead to two ballots with the same revision. With different answers their
   // random values must differ in every position, so B - B' never reveals (v - v')·G.
   const m = members[0];
-  for (let x = 0; x < B.K; x++)
-    for (let y = x + 1; y < B.K; y++) {
+  for (let x = 0; x < N; x++)
+    for (let y = x + 1; y < N; y++) {
       const a = ballotFor(m, x, { revision: 0 }), b = ballotFor(m, y, { revision: 0 });
-      for (let j = 0; j < B.K; j++) assert.notDeepEqual(a.input.CA[j], b.input.CA[j], `answers ${x} and ${y}, position ${j}`);
+      for (let j = 0; j < N; j++) assert.notDeepEqual(a.input.CA[j], b.input.CA[j], `answers ${x} and ${y}, position ${j}`);
     }
 });
 
@@ -247,8 +250,64 @@ test("Decision #62, principle 2: the recorded answer is found from the ballot ha
   const m = members[0];
   const recorded = ballotFor(m, 3, { revision: 2 });
   const hash = P.ballotHash(recorded.C).slice(2, 58);
-  const found = B.recordedAnswer(P, { s: m.s, pollId: POLL, PK: keys.PK, count: 3, ballotHash: hash });
+  const found = B.recordedAnswer(P, { s: m.s, pollId: POLL, PK: keys.PK, count: 3, ballotHash: hash, numOptions: N });
   assert.equal(found.choice, 3); assert.equal(found.revision, 2);
-  assert.equal(B.recordedAnswer(P, { s: members[1].s, pollId: POLL, PK: keys.PK, count: 3, ballotHash: hash }), null);  // another member's secret
+  assert.equal(B.recordedAnswer(P, { s: members[1].s, pollId: POLL, PK: keys.PK, count: 3, ballotHash: hash, numOptions: N }), null);  // another member's secret
 });
 
+
+// ---------------------------------------------------- 2 to 10 options (Decision #91)
+const proveAndCheck = async (b, numOptions) => {
+  const { proof } = await B.prove(b.input, ZKEY);
+  const signals = B.publicSignals(P, { idRoot: idTree.root, revRoot: revTree.root, pollId: POLL, nf: b.nf, PK: keys.PK, policy: POLICY, ctxHash: CTX, openTime: OPEN, numOptions, C: b.C });
+  return B.verify(VKEY, signals, proof);
+};
+
+test("a yes/no poll (n = 2) and a ten-option poll (n = 10) both prove and verify", async () => {
+  assert.equal(await proveAndCheck(ballotFor(members[0], 1, { numOptions: 2 }), 2), true);
+  assert.equal(await proveAndCheck(ballotFor(members[0], 9, { numOptions: 10 }), 10), true);
+});
+
+test("slots from n on are the identity point, and the honest ballot uses no randomness there", () => {
+  const b = ballotFor(members[0], 1, { numOptions: 3, revision: 0 });
+  for (let j = 3; j < B.K; j++) {
+    assert.deepEqual(b.input.CA[j], ["0", "1"]); assert.deepEqual(b.input.CB[j], ["0", "1"]); assert.equal(b.input.r[j], "0");
+  }
+  for (let j = 0; j < 3; j++) assert.notDeepEqual(b.input.CA[j], ["0", "1"]);
+  assert.throws(() => ballotFor(members[0], 3, { numOptions: 3 }), /choice out of range/);
+  for (const n of [0, 1, 11]) assert.throws(() => ballotFor(members[0], 0, { numOptions: n }), /number of options/);
+});
+
+test("a vote in a slot outside the poll cannot be proven, even with a correct encryption", async () => {
+  // a ten-option ballot for slot 6, presented as a ballot of a four-option poll
+  const b = ballotFor(members[0], 6, { numOptions: 10 });
+  const four = ballotFor(members[0], 0, { numOptions: 4 });
+  await witnessFails({ ...b.input, numOptions: "4", pollHash: four.input.pollHash });
+});
+
+test("randomness in a slot outside the poll cannot be proven, even for an encryption of 0", async () => {
+  const b = ballotFor(members[0], 1, { numOptions: 4 });
+  const C = P.curve, r = C.randScalar(), pt = (X) => C.coords(X).map(String);
+  const CA = b.input.CA.slice(), CB = b.input.CB.slice(), rr = b.input.r.slice();
+  CA[7] = pt(C.mul(C.G, r)); CB[7] = pt(C.mul(keys.PK, r)); rr[7] = r.toString();
+  await witnessFails({ ...b.input, CA, CB, r: rr });
+});
+
+test("the number of options is bound: a proof for n = 4 fails as a proof for n = 5, and the inputs cannot claim another n", async () => {
+  const b = ballotFor(members[0], 2, { numOptions: 4 });
+  const { proof } = await B.prove(b.input, ZKEY);
+  const base = { idRoot: idTree.root, revRoot: revTree.root, pollId: POLL, nf: b.nf, PK: keys.PK, policy: POLICY, ctxHash: CTX, openTime: OPEN, C: b.C };
+  assert.equal(await B.verify(VKEY, B.publicSignals(P, { ...base, numOptions: 4 }), proof), true);
+  assert.equal(await B.verify(VKEY, B.publicSignals(P, { ...base, numOptions: 5 }), proof), false);
+  await witnessFails({ ...b.input, numOptions: "5" });                 // pollHash holds n = 4
+  await witnessFails({ ...b.input, numOptions: "20", pollHash: B.pollHashOf(P, { revRoot: revTree.root, pollId: POLL, PK: keys.PK, policy: POLICY, ctxHash: CTX, openTime: OPEN, numOptions: 10 }).toString() });
+});
+
+test("the recorded answer is found in a poll of any size", () => {
+  const m = members[0];
+  for (const [n, choice] of [[2, 1], [10, 8]]) {
+    const b = ballotFor(m, choice, { numOptions: n, revision: 1 });
+    const found = B.recordedAnswer(P, { s: m.s, pollId: POLL, PK: keys.PK, count: 2, ballotHash: P.ballotHash(b.C).slice(2, 58), numOptions: n });
+    assert.equal(found.choice, choice);
+  }
+});

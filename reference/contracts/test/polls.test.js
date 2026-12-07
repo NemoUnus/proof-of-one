@@ -20,7 +20,7 @@ const E = require("../../enrolment-circuit/src/enrolment");
 const SM = require("../../ballot-circuit/src/sampling");
 const RB = require("../../ballot-circuit/src/recovery");
 
-const BALLOT_ZKEY = path.join(__dirname, "..", "..", "ballot-circuit", "setup", "ballot_test.zkey");
+const BALLOT_ZKEY = require("../../ballot-circuit/src/zkey").zkey("ballot_test.zkey");
 const REG_ZKEY = path.join(__dirname, "..", "..", "enrolment-circuit", "setup", "registration_test.zkey");
 const REVOKE_ZKEY = path.join(__dirname, "..", "..", "enrolment-circuit", "setup", "revoke_test.zkey");
 const RECOVERY_ZKEY = require("../../ballot-circuit/src/zkey").zkey("recovery_test.zkey");
@@ -51,11 +51,14 @@ async function reverts(call, contract, name) {
   });
 }
 const used = async (tx) => (await (await tx).wait()).gasUsed;
+const SLOTS = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9];                    // ballot slots (Decision #91)
+const ten = (...c) => [...c, ...Array(10 - c.length).fill(0n)];
 // The contract's running sum equals the reference tally's aggregate of the counted ballots
 function assertAgg(agg, onchain) {
+  assert.equal(agg.length, 10, "10 slots");
   agg.forEach((a, j) => {
     assert.deepEqual(onchain[j].map(BigInt), pt(a.A).map(BigInt), `A_${j}`);
-    assert.deepEqual(onchain[4 + j].map(BigInt), pt(a.B).map(BigInt), `B_${j}`);
+    assert.deepEqual(onchain[10 + j].map(BigInt), pt(a.B).map(BigInt), `B_${j}`);
   });
 }
 
@@ -88,24 +91,24 @@ async function syncTrees() {
 
 async function makeBallot(person, choice, id, view) {
   const m = { ...person.member, index: view.index.get(person.leaf.toString()) };
-  const openTime = (await polls.getPoll(id)).openTime;
-  const b = B.buildBallot(P, { pollId: BigInt(id), PK: keys.PK, policy: POLICY, ctxHash: await polls.contextHash(id), openTime, member: m, leafIndex: m.index, idTree: view.ids, revTree: view.rev, choice });
+  const { openTime, numOptions } = await polls.getPoll(id);
+  const b = B.buildBallot(P, { pollId: BigInt(id), PK: keys.PK, policy: POLICY, ctxHash: await polls.contextHash(id), openTime, numOptions: Number(numOptions), member: m, leafIndex: m.index, idTree: view.ids, revTree: view.rev, choice });
   const { proof } = await B.prove(b.input, BALLOT_ZKEY);
   return { ...b, idRoot: view.ids.root, sp: sp(proof) };
 }
 // The relay's (or phone's) record of each member's latest ballot, so that a re-vote can
 // hand the replaced ballot to the contract, which subtracts it from the running sum.
-const ZERO16 = Array(16).fill(0n);
+const ZERO40 = Array(40).fill(0n);
 const lastCt = new Map();
 const key = (id, nf) => `${BigInt(id)}:${BigInt(nf)}`;
-const prevOf = (id, nf) => lastCt.get(key(id, nf)) || ZERO16;
+const prevOf = (id, nf) => lastCt.get(key(id, nf)) || ZERO40;
 const send = async (b, id) => { const tx = await polls.vote(id, b.nf, b.idRoot, ctArray(b.C), prevOf(id, b.nf), b.sp.a, b.sp.b, b.sp.c); lastCt.set(key(id, b.nf), ctArray(b.C)); return tx; };
 const sendStatic = (b, id) => polls.vote.staticCall(id, b.nf, b.idRoot, ctArray(b.C), prevOf(id, b.nf), b.sp.a, b.sp.b, b.sp.c);
 const TALLY = path.join(__dirname, "..", "..", "tally-circuit");
 const { tallyInput } = require(path.join(TALLY, "src", "input"));
 const snarkjs = require("../../ballot-circuit/node_modules/snarkjs");
-async function tallyProof(poll) {
-  const { proof } = await snarkjs.groth16.fullProve(tallyInput(P, poll), path.join(TALLY, "build", "tally_js", "tally.wasm"), path.join(TALLY, "setup", "tally_test.zkey"));
+async function tallyProof(poll, j0 = 0) {
+  const { proof } = await snarkjs.groth16.fullProve(tallyInput(P, { ...poll, j0 }), path.join(TALLY, "build", "tally_js", "tally.wasm"), path.join(TALLY, "setup", "tally_test.zkey"));
   return sp(proof);
 }
 const trusteeKeys = () => keys.publicShares.map((s) => pt(s.PK));
@@ -114,7 +117,7 @@ const pollParams = async (over = {}) => {
   const t = await now();
   return { tallyPK: pt(keys.PK), maxBirthDay: POLICY.maxBirthDay, minBirthDay: POLICY.minBirthDay, minExpiryMonth: POLICY.minExpiryMonth, requiredNat: POLICY.requiredNat,
     maxRevotes: 3, openTime: t, closeTime: t + 48n * 3600n + 60n, metadataHash: ethers.ZeroHash,
-    trusteeKeys: trusteeKeys(), threshold: 3, sampleThreshold: 0, ...over };
+    trusteeKeys: trusteeKeys(), threshold: 3, sampleThreshold: 0, numOptions: 4, ...over };
 };
 
 test.before(async () => {
@@ -136,8 +139,9 @@ test.before(async () => {
   ballotBatchVerifier = await deploy(BBV.abi, BBV.bytecode);
   const p3 = await deploy(poseidonContract.generateABI(3), poseidonContract.createCode(3));
   const p5 = await deploy(poseidonContract.generateABI(5), poseidonContract.createCode(5));
+  const p4 = await deploy(poseidonContract.generateABI(4), poseidonContract.createCode(4));
   polls = await deploy(PP.abi, PP.bytecode, await ballotVerifier.getAddress(), await ballotBatchVerifier.getAddress(), await identity.getAddress(), await revocation.getAddress(),
-    await p3.getAddress(), await p5.getAddress(), await (await deploy(TV.abi, TV.bytecode)).getAddress(), await (await deploy(RCV.abi, RCV.bytecode)).getAddress());
+    await p3.getAddress(), await p5.getAddress(), await p4.getAddress(), await (await deploy(TV.abi, TV.bytecode)).getAddress(), await (await deploy(RCV.abi, RCV.bytecode)).getAddress());
   keys = P.dkg(5, 3);
 });
 test.after(async () => { if (globalThis.curve_bn128) await globalThis.curve_bn128.terminate(); });
@@ -181,14 +185,17 @@ test("createPoll: rejects a bad tally key and short polls; snapshot comes from t
   await reverts(polls.createPoll.staticCall(await pollParams({ trusteeKeys: offCurve })), polls, "BadTrustees");
   await reverts(polls.createPoll.staticCall(await pollParams({ threshold: 0 })), polls, "BadTrustees");
   await reverts(polls.createPoll.staticCall(await pollParams({ threshold: 6 })), polls, "BadTrustees");
+  // Decision #91: from 2 to 10 options
+  for (const numOptions of [0, 1, 11]) await reverts(polls.createPoll.staticCall(await pollParams({ numOptions })), polls, "BadOptions");
   gas.createPoll = await used(polls.createPoll(await pollParams()));
   pollId = await polls.pollCount();
   const poll = await polls.getPoll(pollId);
   assert.equal(poll.idRoot, await identity.root());
   assert.equal(poll.revRoot, await revocation.root());
   assert.equal(poll.eligible, 4n);
-  const expected = B.pollHashOf(P, { revRoot: poll.revRoot, pollId, PK: keys.PK, policy: POLICY, ctxHash: await polls.contextHash(pollId), openTime: poll.openTime });
+  const expected = B.pollHashOf(P, { revRoot: poll.revRoot, pollId, PK: keys.PK, policy: POLICY, ctxHash: await polls.contextHash(pollId), openTime: poll.openTime, numOptions: 4 });
   assert.equal(poll.pollHash, expected, "on-chain pollHash equals the phone's");
+  assert.equal(poll.numOptions, 4n);
 });
 
 test("ballots with valid proofs are accepted; a re-vote replaces the earlier ballot", async () => {
@@ -273,7 +280,7 @@ test("recovery ballot: the recovered member replaces the old identity's ballot i
   const snap = new IncrementalTree(P.hash.H, B.DEPTH);
   for (let i = 0; i < Number(poll.eligible); i++) snap.insert(v.ids.leaves[i]);
   assert.equal(snap.root, poll.idRoot, "the poll's snapshot rebuilt from events");
-  const args = { pollId: BigInt(pollId), PK: keys.PK, policy: POLICY, ctxHash: await polls.contextHash(pollId), openTime: poll.openTime,
+  const args = { pollId: BigInt(pollId), PK: keys.PK, policy: POLICY, ctxHash: await polls.contextHash(pollId), openTime: poll.openTime, numOptions: 4,
     oldMember: alice.member, oldIndex: v.index.get(alice.leaf.toString()), snapTree: snap,
     newMember: { ...alice2.member, link: alice2.link }, newIndex: v.index.get(alice2.leaf.toString()), curTree: v.ids, revTree: v.rev, choice: 3 };
   const rb = RB.buildRecovery(P, args);
@@ -375,14 +382,14 @@ test("batched ballots: accepted together, one bad proof rejects the batch, same 
   const evs = (await polls.queryFilter(polls.filters.Ballot(pc))).map((l, seq) => {
     const ct = l.args.ciphertexts.map(BigInt);
     return { seq, nf: BigInt(l.args.nf), count: Number(l.args.count),
-      C: [0, 1, 2, 3].map((j) => ({ A: toPoint(ct[2 * j], ct[2 * j + 1]), B: toPoint(ct[8 + 2 * j], ct[8 + 2 * j + 1]) })) };
+      C: SLOTS.map((j) => ({ A: toPoint(ct[2 * j], ct[2 * j + 1]), B: toPoint(ct[20 + 2 * j], ct[21 + 2 * j]) })) };
   });
   const rep = P.replay(evs);
   assert.equal(rep.chain, await polls.ballotChain(pc));
-  const agg = P.aggregate(rep.counted, 4);
+  const agg = P.aggregate(rep.counted, 10);
   assertAgg(agg, await polls.aggregate(pc)); // includes a voter who re-voted twice
   const partials = keys.shares.map((sh) => ({ index: sh.index, parts: P.partialDecrypt(sh, keys.publicShares[sh.index - 1].PK, agg, BigInt(pc)) }));
-  assert.deepEqual(P.combine(agg, partials, 3, rep.distinct), [3n, 1n, 2n, 1n]); // voter 2 changed 1 → 3 → 0
+  assert.deepEqual(P.combine(agg, partials, 3, rep.distinct), [3n, 1n, 2n, 1n, 0n, 0n, 0n, 0n, 0n, 0n]); // voter 2 changed 1 → 3 → 0
 });
 
 test("sampled poll: seed fixed after the snapshot; only invited members can vote; the contract agrees with the phone", async () => {
@@ -426,22 +433,73 @@ test("ballot chain on-chain equals the chain rebuilt by the reference tally from
   const toPoint = (x, y) => [P.curve.F.e(x), P.curve.F.e(y)];
   firstPollEvents = logs.map((l, seq) => {
     const ct = l.args.ciphertexts.map(BigInt);
-    const C = [0, 1, 2, 3].map((j) => ({ A: toPoint(ct[2 * j], ct[2 * j + 1]), B: toPoint(ct[8 + 2 * j], ct[8 + 2 * j + 1]) }));
+    const C = SLOTS.map((j) => ({ A: toPoint(ct[2 * j], ct[2 * j + 1]), B: toPoint(ct[20 + 2 * j], ct[21 + 2 * j]) }));
     return { seq, nf: BigInt(l.args.nf), C, count: Number(l.args.count) };
   });
   assert.equal(P.replay(firstPollEvents).chain, await polls.ballotChain(pollId));
 });
 
+// Decision #91: a seven-option poll (two tally proofs at publication) and a yes/no poll
+let poll7, poll2;
+test("polls of 7 and of 2 options: ballots in every used slot, none outside", async () => {
+  const voters = people.filter((x, i) => i !== 0);
+  await used(polls.createPoll(await pollParams({ numOptions: 7 })));
+  poll7 = await polls.pollCount();
+  gas.createPoll7 = await used(polls.createPoll(await pollParams({ numOptions: 10 })));
+  await used(polls.createPoll(await pollParams({ numOptions: 2 })));
+  poll2 = await polls.pollCount();
+  assert.equal((await polls.getPoll(poll7)).numOptions, 7n);
+  const v = await syncTrees();
+  const c7 = [0, 6, 5, 6];
+  for (let i = 0; i < c7.length; i++) {
+    const g = await used(send(await makeBallot(voters[i], c7[i], poll7, v), poll7));
+    if (i === 1) gas.voteTypical7 = g;
+  }
+  await assert.rejects(makeBallot(voters[4], 7, poll7, v), /choice out of range/);
+  for (let i = 0; i < 3; i++) {
+    const g = await used(send(await makeBallot(voters[i], i % 2, poll2, v), poll2));
+    if (i === 1) gas.voteTypical2 = g;
+  }
+  // a ballot proven for the seven-option poll is not a ballot of the yes/no poll
+  const b7 = await makeBallot(voters[5], 1, poll7, v);
+  await reverts(sendStatic(b7, poll2), polls, "InvalidProof");
+  const ag = await polls.aggregate(poll7);
+  for (let j = 7; j < 10; j++) { assert.deepEqual(ag[j].map(BigInt), [0n, 1n]); assert.deepEqual(ag[10 + j].map(BigInt), [0n, 1n]); }
+});
+
+async function publishSeven() {
+  const evs = (await polls.queryFilter(polls.filters.Ballot(poll7))).map((l, seq) => {
+    const ct = l.args.ciphertexts.map(BigInt), toPoint = (x, y) => [P.curve.F.e(x), P.curve.F.e(y)];
+    return { seq, nf: BigInt(l.args.nf), count: Number(l.args.count), C: SLOTS.map((j) => ({ A: toPoint(ct[2 * j], ct[2 * j + 1]), B: toPoint(ct[20 + 2 * j], ct[21 + 2 * j]) })) };
+  });
+  const { counted, distinct } = P.replay(evs);
+  const agg = P.aggregate(counted, 10);
+  assertAgg(agg, await polls.aggregate(poll7));
+  const partials = keys.shares.slice(0, 3).map((sh) => ({ index: sh.index, parts: P.partialDecrypt(sh, keys.publicShares[sh.index - 1].PK, agg, BigInt(poll7)) }));
+  const counts = P.combine(agg, partials, 3, distinct);
+  assert.deepEqual(counts, ten(1n, 0n, 0n, 0n, 0n, 1n, 2n));
+  const D = P.combinedD(partials, 3, 10);
+  const r = { counts, finalBallotChain: await polls.ballotChain(poll7), transcriptHash: ethers.ZeroHash, archiveHash: ethers.ZeroHash, D: D.map(pt), publishedAt: 0 };
+  const poll = { pollId: poll7, agg, publicShares: keys.publicShares, partials, counts };
+  const p0 = await tallyProof(poll, 0), p5 = await tallyProof(poll, 5);
+  const T = [1, 2, 3], K_ = trusteeKeys();
+  await reverts(polls.publish.staticCall(poll7, r, T, K_, [p0]), polls, "BadPartials");          // slots 5–9 not proved
+  await reverts(polls.publish.staticCall(poll7, r, T, K_, [p5, p0]), polls, "InvalidTallyProof"); // the halves swapped
+  await reverts(polls.publish.staticCall(poll7, r, T, K_, [p0, p0]), polls, "InvalidTallyProof");
+  gas.publish7 = await used(polls.publish(poll7, r, T, K_, [p0, p5]));
+  assert.deepEqual([...(await polls.getResult(poll7)).counts], counts);
+}
+
 test("close, tally; a result is final only with a valid tally proof; unpublished poll marked withheld", async () => {
   await increase(48 * 3600 + 120);
   const { counted, distinct } = P.replay(firstPollEvents);
-  const agg = P.aggregate(counted, 4);
+  const agg = P.aggregate(counted, 10);
   assertAgg(agg, await polls.aggregate(pollId));
   const all = keys.shares.map((sh) => ({ index: sh.index, parts: P.partialDecrypt(sh, keys.publicShares[sh.index - 1].PK, agg, BigInt(pollId)) }));
   const partials = all.slice(0, 3); // trustees 1, 2, 3
   const counts = P.combine(agg, partials, 3, distinct);
-  assert.deepEqual(counts, [0n, 2n, 1n, 1n]); // final choices: 3, 1, 1, 2 (member 4 re-voted; member 1 replaced by a recovery ballot)
-  const D = P.combinedD(partials, 3, 4);
+  assert.deepEqual(counts, ten(0n, 2n, 1n, 1n)); // final choices: 3, 1, 1, 2 (member 4 re-voted; member 1 replaced by a recovery ballot)
+  const D = P.combinedD(partials, 3, 10);
 
   const { mul, sub, G } = P.curve;
   const chain = await polls.ballotChain(pollId);
@@ -450,10 +508,14 @@ test("close, tally; a result is final only with a valid tally proof; unpublished
   const t0 = Date.now();
   const proof = await tallyProof({ pollId, agg, publicShares: keys.publicShares, partials, counts });
   console.log(`π_tally proved in ${((Date.now() - t0) / 1000).toFixed(1)} s`);
-  const pub = (r, tr = T, k = K_, pf = proof) => polls.publish.staticCall(pollId, r, tr, k, pf.a, pf.b, pf.c);
+  const pub = (r, tr = T, k = K_, pf = proof) => polls.publish.staticCall(pollId, r, tr, k, [pf]);
 
   // Checks made by the contract itself
-  await reverts(pub(R([1n, 2n, 2n, 0n])), polls, "CountsMismatch");
+  await reverts(pub(R(ten(1n, 2n, 2n, 0n))), polls, "CountsMismatch");
+  // Decision #91: a count or a non-identity D in a slot the poll does not use; a second proof a four-option poll does not need
+  await reverts(pub(R(ten(0n, 2n, 1n, 0n, 1n))), polls, "CountsMismatch");
+  await reverts(pub(R(counts, D.map((d, j) => (j === 6 ? G : d)))), polls, "CountsMismatch");
+  await reverts(polls.publish.staticCall(pollId, R(counts), T, K_, [proof, proof]), polls, "BadPartials");
   await reverts(pub({ ...R(counts), finalBallotChain: ethers.ZeroHash }), polls, "ChainMismatch");
   const wrongKeys = trusteeKeys(); wrongKeys[0] = wrongKeys[1];
   await reverts(pub(R(counts), T, wrongKeys), polls, "BadTrustees");
@@ -464,7 +526,7 @@ test("close, tally; a result is final only with a valid tally proof; unpublished
   // Results the proof does not support. A wrong split with the right sum and a matching
   // D'_j = B_j − c'_j·G (the forged-partial attack: no valid trustee proofs exist for it);
   // the right counts with another trustee set than the one proved; a proof for another poll.
-  const fake = [2n, 1n, 1n, 0n];
+  const fake = ten(2n, 1n, 1n, 0n);
   const Dfake = agg.map(({ B }, j) => sub(B, mul(G, fake[j])));
   await reverts(pub(R(fake, Dfake)), polls, "InvalidTallyProof");
   await reverts(pub(R(counts), [1, 2, 4]), polls, "InvalidTallyProof");
@@ -472,27 +534,29 @@ test("close, tally; a result is final only with a valid tally proof; unpublished
   await reverts(pub(R(counts), T, K_, bad), polls, "InvalidTallyProof");
 
   // The correct result passes and is final at once; it cannot be replaced.
-  const rc = await (await polls.publish(pollId, R(counts), T, K_, proof.a, proof.b, proof.c)).wait();
+  const rc = await (await polls.publish(pollId, R(counts), T, K_, [proof])).wait();
   gas.publish = rc.gasUsed;
   assert.deepEqual(rc.logs.map((l) => polls.interface.parseLog(l).name), ["ResultPublished", "ResultFinal"]);
   assert.equal((await polls.getPoll(pollId)).state, 3n); // Final
   assert.deepEqual([...(await polls.getResult(pollId)).counts], counts);
   await reverts(pub(R(counts)), polls, "BadState");
 
+  await publishSeven();
+
   // A poll without ballots: every total is the identity, and so are the honest partials.
   const empty = pollId + 1n;
   assert.equal(await polls.distinctVoters(empty), 0n);
-  const eAgg = Array.from({ length: 4 }, () => ({ A: P.curve.O, B: P.curve.O }));
+  const eAgg = Array.from({ length: 10 }, () => ({ A: P.curve.O, B: P.curve.O }));
   const eParts = keys.shares.slice(0, 3).map((sh) => ({ index: sh.index, parts: P.partialDecrypt(sh, keys.publicShares[sh.index - 1].PK, eAgg, empty) }));
-  const eProof = await tallyProof({ pollId: empty, agg: eAgg, publicShares: keys.publicShares, partials: eParts, counts: [0n, 0n, 0n, 0n] });
-  const eR = { counts: [0n, 0n, 0n, 0n], finalBallotChain: await polls.ballotChain(empty), transcriptHash: ethers.ZeroHash, archiveHash: ethers.ZeroHash,
-    D: Array(4).fill(pt(P.curve.O)), publishedAt: 0 };
-  gas.publishEmpty = await used(polls.publish(empty, eR, T, K_, eProof.a, eProof.b, eProof.c));
+  const eProof = await tallyProof({ pollId: empty, agg: eAgg, publicShares: keys.publicShares, partials: eParts, counts: ten() });
+  const eR = { counts: ten(), finalBallotChain: await polls.ballotChain(empty), transcriptHash: ethers.ZeroHash, archiveHash: ethers.ZeroHash,
+    D: Array(10).fill(pt(P.curve.O)), publishedAt: 0 };
+  gas.publishEmpty = await used(polls.publish(empty, eR, T, K_, [eProof]));
   assert.equal((await polls.getPoll(empty)).state, 3n);
 
   const unpublished = pollId + 2n;
   await increase(14 * 24 * 3600);
-  await reverts(polls.publish.staticCall(unpublished, eR, T, K_, eProof.a, eProof.b, eProof.c), polls, "BadState"); // too late
+  await reverts(polls.publish.staticCall(unpublished, eR, T, K_, [eProof]), polls, "BadState"); // too late
   await used(polls.markWithheld(unpublished));
   assert.equal((await polls.getPoll(unpublished)).state, 4n);
 });

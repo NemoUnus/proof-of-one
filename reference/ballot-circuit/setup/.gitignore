@@ -1,2 +1,5 @@
-# unpacked from recovery_test.zkey.gz by src/zkey.js
+# unpacked from recovery_test.zkey.gz and ballot_test.zkey.gz by src/zkey.js (Decision #91)
 recovery_test.zkey
+ballot_test.zkey
+# powers of tau made by scripts/setup-test.sh
+*.ptau

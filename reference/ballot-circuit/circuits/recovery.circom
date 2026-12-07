@@ -34,13 +34,15 @@
 //   the ballot:
 //   9. one-hot v, A_j = r_j·G, B_j = v_j·G + r_j·PK    as in π_vote
 //  10. pollHash = Poseidon(7, Poseidon(revRoot, pollId, PK.x, PK.y, openTime),
-//                         Poseidon(maxBirthDay, minBirthDay, minExpiryMonth, requiredNat, ctxHash))
+//                         Poseidon(maxBirthDay, minBirthDay, minExpiryMonth, requiredNat, ctxHash), n)
 //      — the same pollHash as π_vote for poll X and the current revocation root
 //
 // The old identity is NOT checked against the revocation tree: it has been revoked.
 // The new identity's non-revocation stands in for it.
 //
-// PUBLIC INPUTS (20): pollHash, nf, the 16 ciphertext coordinates, idRootNow, idRoot.
+// PUBLIC INPUTS (44): pollHash, nf, the 40 ciphertext coordinates of the 10 slots,
+// idRootNow, idRoot (Decision #91; 20 inputs and 4 slots before). As in π_vote, slots from
+// the poll's number of options n on hold no vote and no randomness, and n is bound by pollHash.
 // The contract checks that idRootNow and idRoot are roots the identity registry has held,
 // and supplies pollHash from the poll and the revocation root, as for π_vote.
 //
@@ -67,6 +69,7 @@ template Recovery(depth, revDepth, k) {
     signal input minExpiryMonth;
     signal input requiredNat;
     signal input ctxHash;
+    signal input numOptions;         // n: the poll uses slots 0..n-1 (2 ≤ n ≤ 10, checked by the contract; Decision #91)
     // ------------------------------------------------- old identity (from the backup)
     signal input sOld;
     signal input birthDay;
@@ -219,11 +222,22 @@ template Recovery(depth, revDepth, k) {
     sum[0] <== 0;
     component rG[k];
     component rPK[k];
+    component on[k];
+    // n is bound by pollHash and checked by the contract (2 ≤ n ≤ 10); the circuit also keeps it
+    // below 16 so that the 4-bit comparisons below are sound whatever the contract does
+    component nBits = Num2Bits(4);
+    nBits.in <== numOptions;
     component add[k];
     signal vGx[k];
     signal vGy[k];
     for (var j = 0; j < k; j++) {
         v[j] * (v[j] - 1) === 0;
+        // a slot outside the poll (j ≥ n) holds neither a vote nor randomness (Decision #91)
+        on[j] = LessThan(4);
+        on[j].in[0] <== j;
+        on[j].in[1] <== numOptions;
+        v[j] * (1 - on[j].out) === 0;
+        r[j] * (1 - on[j].out) === 0;
         sum[j + 1] <== sum[j] + v[j];
         rG[j] = MulG();
         rG[j].x <== r[j];
@@ -258,11 +272,12 @@ template Recovery(depth, revDepth, k) {
     ph2.inputs[2] <== minExpiryMonth;
     ph2.inputs[3] <== requiredNat;
     ph2.inputs[4] <== ctxHash;
-    component ph = Poseidon(3);
+    component ph = Poseidon(4);
     ph.inputs[0] <== 7;              // TAG.POLL
     ph.inputs[1] <== ph1.out;
     ph.inputs[2] <== ph2.out;
+    ph.inputs[3] <== numOptions;     // Decision #91
     ph.out === pollHash;
 }
 
-component main {public [pollHash, nf, CA, CB, idRootNow, idRoot]} = Recovery(32, 32, 4);
+component main {public [pollHash, nf, CA, CB, idRootNow, idRoot]} = Recovery(32, 32, 10);

@@ -47,7 +47,7 @@ test.before(async () => {
   // Bob enrols a new identity of his own (random handle, no link) to try to replace Alice's ballot
   bobNew = { ...member(), link: C.randScalar() };
   bobNew.index = ids.insert(B.memberLeaf(P, bobNew));
-  args = { pollId: POLL, PK: keys.PK, policy: POLICY, ctxHash: CTX, openTime: OPEN, oldMember: alice, oldIndex: alice.index, snapTree, newMember: aliceNew, newIndex: aliceNew.index, curTree: ids, revTree, choice: 2 };
+  args = { pollId: POLL, PK: keys.PK, policy: POLICY, ctxHash: CTX, openTime: OPEN, numOptions: 4, oldMember: alice, oldIndex: alice.index, snapTree, newMember: aliceNew, newIndex: aliceNew.index, curTree: ids, revTree, choice: 2 };
 });
 
 test("the link: the new handle is below 2^252 and does not equal the old one", () => {
@@ -60,11 +60,11 @@ test("Alice's recovery ballot proves and verifies, under her OLD nullifier", asy
   const b = R.buildRecovery(P, args);
   assert.equal(b.nf, P.nullifier(POLL, alice.s));
   const { proof, publicSignals } = await R.prove(b.input, ZKEY);
-  const expected = R.publicSignals(P, { idRoot: snapTree.root, revRoot: revTree.root, idRootNow: ids.root, pollId: POLL, nf: b.nf, PK: keys.PK, policy: POLICY, ctxHash: CTX, openTime: OPEN, C: b.C });
+  const expected = R.publicSignals(P, { idRoot: snapTree.root, revRoot: revTree.root, idRootNow: ids.root, pollId: POLL, nf: b.nf, PK: keys.PK, policy: POLICY, ctxHash: CTX, openTime: OPEN, numOptions: 4, C: b.C });
   assert.deepEqual(publicSignals, expected);
   assert.equal(await R.verify(VKEY, expected, proof), true);
   // the same proof does not verify for another poll or another current identity root
-  const other = R.publicSignals(P, { idRoot: snapTree.root, revRoot: revTree.root, idRootNow: ids.root, pollId: POLL + 1n, nf: b.nf, PK: keys.PK, policy: POLICY, ctxHash: CTX, openTime: OPEN, C: b.C });
+  const other = R.publicSignals(P, { idRoot: snapTree.root, revRoot: revTree.root, idRootNow: ids.root, pollId: POLL + 1n, nf: b.nf, PK: keys.PK, policy: POLICY, ctxHash: CTX, openTime: OPEN, numOptions: 4, C: b.C });
   assert.equal(await R.verify(VKEY, other, proof), false);
   const stale = [...expected.slice(0, -2), snapTree.root.toString(), expected[expected.length - 1]]; // another idRootNow
   assert.equal(await R.verify(VKEY, stale, proof), false);
@@ -106,4 +106,11 @@ test("the old identity must be in the root the proof names", async () => {
 test("eligibility of the old identity is checked as in π_vote", async () => {
   const strict = { ...POLICY, requiredNat: 124 };   // Alice's document is FRA (250)
   await witnessFails(R.buildRecovery(P, { ...args, policy: strict, docIndex: 0 }).input);
+});
+
+test("Decision #91: the recovery ballot keeps slots from n on empty, and n is bound", async () => {
+  const b = R.buildRecovery(P, { ...args, numOptions: 3, choice: 2 });
+  for (let j = 3; j < 10; j++) { assert.deepEqual(b.input.CA[j], ["0", "1"]); assert.equal(b.input.r[j], "0"); }
+  const big = R.buildRecovery(P, { ...args, numOptions: 10, choice: 7 });
+  await witnessFails({ ...big.input, numOptions: "3", pollHash: b.input.pollHash });   // a vote in slot 7 of a three-option poll
 });

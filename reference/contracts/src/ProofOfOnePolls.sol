@@ -4,6 +4,7 @@ pragma solidity ^0.8.24;
 import {BabyJubjub} from "./BabyJubjub.sol";
 
 interface IPoseidon3 { function poseidon(uint256[3] calldata input) external pure returns (uint256); }
+interface IPoseidon4 { function poseidon(uint256[4] calldata input) external pure returns (uint256); }
 interface IPoseidon5 { function poseidon(uint256[5] calldata input) external pure returns (uint256); }
 
 interface IIdentityRegistry {
@@ -25,7 +26,7 @@ interface IBallotVerifier {
         uint256[2] calldata a,
         uint256[2][2] calldata b,
         uint256[2] calldata c,
-        uint256[19] calldata pub
+        uint256[43] calldata pub
     ) external view returns (bool);
 }
 
@@ -35,7 +36,7 @@ interface ITallyVerifier {
         uint256[2] calldata a,
         uint256[2][2] calldata b,
         uint256[2] calldata c,
-        uint256[38] calldata pub
+        uint256[46] calldata pub
     ) external view returns (bool);
 }
 
@@ -45,7 +46,7 @@ interface IRecoveryVerifier {
         uint256[2] calldata a,
         uint256[2][2] calldata b,
         uint256[2] calldata c,
-        uint256[20] calldata pub
+        uint256[44] calldata pub
     ) external view returns (bool);
 }
 
@@ -56,14 +57,15 @@ interface IBallotBatchVerifier {
         uint256 pollHash,
         uint256[] calldata nfs,
         uint256[] calldata idRoots,
-        uint256[16][] calldata cts,
+        uint256[40][] calldata cts,
         Proof[] calldata proofs
     ) external view returns (bool);
 }
 
 /// @title Proof of One — polls, ballots and results (reference implementation)
 /// @notice Combines the roles of PollRegistry, PollAnswers and ResultsRegistry from
-///         docs/specs/contracts-v0.1.md, for a 4-option poll without breakdown cells.
+///         docs/specs/contracts-v0.1.md, for polls of 2 to 10 options without breakdown cells
+///         (Decision #91: every ballot has 10 slots, a poll uses the first numOptions).
 /// @dev Snapshot roots are read from IdentityRegistry and RevocationRegistry when a poll
 ///      is created. The contract keeps the homomorphic sum of the counted ballots itself
 ///      (a re-vote subtracts the replaced ballot) and accepts a result only with a tally
@@ -72,7 +74,12 @@ interface IBallotBatchVerifier {
 ///      spec): trustee signatures on the tally key and on results, the relay (ERC-4337),
 ///      and recursive ballot aggregation. Reference code; not audited.
 contract ProofOfOnePolls {
-    uint256 public constant K = 4;
+    /// @notice Slots per ballot; a poll uses the first numOptions of them (Decision #91).
+    uint256 public constant K = 10;
+    uint256 public constant MIN_OPTIONS = 2;
+    /// @notice π_tally covers this many slots from slot j0 (0 or 5): one proof for a poll of up
+    ///         to 5 options, two above.
+    uint256 public constant TALLY_SLOTS = 5;
     uint256 public constant SNARK_FIELD = 21888242871839275222246405745257275088548364400416034343698204186575808495617;
     uint64 public constant MIN_DURATION = 48 hours;
     uint64 public constant WITHHOLD_DEADLINE = 14 days;
@@ -104,6 +111,7 @@ contract ProofOfOnePolls {
         uint8 trustees;     // n
         uint64 resultDeadline; // last moment to publish
         State state;
+        uint8 numOptions;   // n: slots 0..n-1 are used (Decision #91); last, so earlier fields keep their positions
     }
 
     struct Result {
@@ -130,6 +138,7 @@ contract ProofOfOnePolls {
     IRevocationRegistry public immutable revocation;
     IPoseidon3 public immutable poseidon3;
     IPoseidon5 public immutable poseidon5;
+    IPoseidon4 public immutable poseidon4;
     IRecoveryVerifier public immutable recoveryVerifier;
 
     /// @notice What a poll creator chooses. Snapshot roots and the eligible count are NOT
@@ -147,6 +156,7 @@ contract ProofOfOnePolls {
         uint256[2][] trusteeKeys; // public shares PK_i from key generation, trustee i at position i−1
         uint8 threshold;
         uint64 sampleThreshold;   // 0 = open poll; otherwise a sampled poll with this invitation threshold
+        uint8 numOptions;         // 2 to 10 (Decision #91)
     }
 
     /// @notice Sampled polls (docs/specs/cost-of-large-polls-v0.1.md §2, Decision #44). A member
@@ -175,16 +185,17 @@ contract ProofOfOnePolls {
     mapping(uint256 => mapping(uint256 => bool)) public recovered;
     mapping(uint256 => bytes32) public ballotChain;
     mapping(uint256 => Counters) private _counters;
-    /// @dev Running homomorphic sum of the counted ballots: affine (x, y) of A_0..A_3 then
-    ///      B_0..B_3, each coordinate stored PLUS ONE. The offset keeps every slot non-zero,
-    ///      so the poll creator pays for creating the 16 slots (createPoll) and every
-    ///      ballot pays the same, lower price for updating them.
-    mapping(uint256 => uint256[16]) private _agg;
+    /// @dev Running homomorphic sum of the counted ballots: affine (x, y) of A_0..A_9 then
+    ///      B_0..B_9, each coordinate stored PLUS ONE. The offset keeps every used slot
+    ///      non-zero, so the poll creator pays for creating the 4·numOptions words (createPoll)
+    ///      and every ballot pays the same, lower price for updating them. Slots from
+    ///      numOptions on are never written: they are the identity point (Decision #91).
+    mapping(uint256 => uint256[40]) private _agg;
 
     /// @notice A poll began accepting proofs against this revocation root.
     event PollRevocationRoot(uint256 indexed pollId, uint256 revRoot, uint256 pollHash);
     event PollCreated(uint256 indexed pollId, address creator, uint256 idRoot, uint256 revRoot, uint64 openTime, uint64 closeTime, bytes32 metadataHash);
-    event Ballot(uint256 indexed pollId, uint256 indexed nf, uint256[16] ciphertexts, uint16 count);
+    event Ballot(uint256 indexed pollId, uint256 indexed nf, uint256[40] ciphertexts, uint16 count);
     event RecoveryBallot(uint256 indexed pollId, uint256 indexed nf);
     event ResultPublished(uint256 indexed pollId, uint256[K] counts, uint256[2][K] D, uint256[] trustees, bytes32 transcriptHash, bytes32 archiveHash);
     event SampledPoll(uint256 indexed pollId, uint64 threshold, uint64 seedBlock);
@@ -195,6 +206,7 @@ contract ProofOfOnePolls {
 
     error InvalidTallyKey();
     error BadTimes();
+    error BadOptions();
     error PollNotOpen();
     error SeedNotFixed();
     error NotInvited();
@@ -224,9 +236,11 @@ contract ProofOfOnePolls {
         IRevocationRegistry revocation_,
         IPoseidon3 p3,
         IPoseidon5 p5,
+        IPoseidon4 p4,
         ITallyVerifier tallyVerifier_,
         IRecoveryVerifier recoveryVerifier_
     ) {
+        poseidon4 = p4;
         recoveryVerifier = recoveryVerifier_;
         verifier = verifier_;
         tallyVerifier = tallyVerifier_;
@@ -246,6 +260,7 @@ contract ProofOfOnePolls {
         // The tally key is the only externally chosen curve point the proof relies on.
         if (!BabyJubjub.isInSubgroup(p.tallyPK[0], p.tallyPK[1])) revert InvalidTallyKey();
         if (p.closeTime < p.openTime + MIN_DURATION) revert BadTimes();
+        if (p.numOptions < MIN_OPTIONS || p.numOptions > K) revert BadOptions();
         // The opening time is bound in every ballot proof and compared with each identity's
         // notBefore in a 40-bit comparison: it must fit 40 bits, and a poll cannot be backdated
         // by more than an hour, which would shut out identities re-issued in the meantime
@@ -274,21 +289,25 @@ contract ProofOfOnePolls {
         s.threshold = p.threshold;
         s.trustees = uint8(p.trusteeKeys.length);
         s.resultDeadline = p.closeTime + WITHHOLD_DEADLINE;
+        s.numOptions = p.numOptions;
         emit TrusteeKeys(pollId, p.trusteeKeys, p.threshold);
         if (p.sampleThreshold != 0) {
             uint64 sb = uint64(block.number) + SEED_DELAY_BLOCKS;
             sampling[pollId] = Sampling(p.sampleThreshold, sb, false, 0);
             emit SampledPoll(pollId, p.sampleThreshold, sb);
         }
-        uint256[16] storage g = _agg[pollId];
-        for (uint256 q = 0; q < 8; q++) { g[2 * q] = 1; g[2 * q + 1] = 2; } // identity (0, 1), offset by one
+        uint256[40] storage g = _agg[pollId];
+        for (uint256 j = 0; j < p.numOptions; j++) {             // identity (0, 1), offset by one
+            g[2 * j] = 1; g[2 * j + 1] = 2;                      // A_j
+            g[20 + 2 * j] = 1; g[21 + 2 * j] = 2;                // B_j
+        }
         // pollHash = Poseidon(7, Poseidon(revRoot, pollId, PK.x, PK.y, openTime),
-        //                       Poseidon(maxBirthDay, minBirthDay, minExpiryMonth, requiredNat, contextHash))
+        //                       Poseidon(maxBirthDay, minBirthDay, minExpiryMonth, requiredNat, contextHash), numOptions)
         // (the identity root is a public input of each ballot; the opening time is bound so
         // that a re-issued identity answers only polls opened after it was issued, #62)
         uint256 h1 = poseidon5.poseidon([s.revRoot, pollId, p.tallyPK[0], p.tallyPK[1], uint256(p.openTime)]);
         uint256 h2 = poseidon5.poseidon([uint256(p.maxBirthDay), uint256(p.minBirthDay), uint256(p.minExpiryMonth), uint256(p.requiredNat), contextHash(pollId)]);
-        s.pollHash = poseidon3.poseidon([uint256(7), h1, h2]);
+        s.pollHash = poseidon4.poseidon([uint256(7), h1, h2, uint256(p.numOptions)]);
         _policyHash[pollId] = h2;
         pollHashAt[pollId][s.revRoot] = s.pollHash;
         s.state = State.Open;
@@ -331,7 +350,8 @@ contract ProofOfOnePolls {
     // ---------------------------------------------------------------- ballots
 
     /// @notice Submit one ballot directly. Always available, so no aggregator can censor.
-    /// @param ct ciphertexts in circuit order: A_0..A_3 (x, y) then B_0..B_3 (x, y)
+    /// @param ct ciphertexts in circuit order: A_0..A_9 (x, y) then B_0..B_9 (x, y). The proof
+    ///        shows that the slots from numOptions on are the identity point (Decision #91).
     /// @param idRoot the identity root the proof uses: any root the registry has held
     ///        (Decision #62), or the creation-time root for a sampled poll
     /// @param prev for a re-vote, the ballot it replaces (as in its Ballot event), so the
@@ -340,8 +360,8 @@ contract ProofOfOnePolls {
         uint256 pollId,
         uint256 nf,
         uint256 idRoot,
-        uint256[16] calldata ct,
-        uint256[16] calldata prev,
+        uint256[40] calldata ct,
+        uint256[40] calldata prev,
         uint256[2] calldata pa,
         uint256[2][2] calldata pb,
         uint256[2] calldata pc
@@ -349,12 +369,12 @@ contract ProofOfOnePolls {
         Poll storage p = _openPoll(pollId);
         _checkIdRoot(pollId, p, idRoot);
         // Public inputs: the poll's own pollHash, the nullifier, the identity root and the ciphertexts.
-        uint256[19] memory pub;
+        uint256[43] memory pub;
         (uint256 cur, uint256 prv) = _pollHashes(pollId, p);
         pub[0] = cur;
         pub[1] = nf;
         pub[2] = idRoot;
-        for (uint256 i = 0; i < 16; i++) pub[3 + i] = ct[i];
+        for (uint256 i = 0; i < 40; i++) pub[3 + i] = ct[i];
         if (!verifier.verifyProof(pa, pb, pc, pub)) {
             pub[0] = prv;
             if (prv == 0 || !verifier.verifyProof(pa, pb, pc, pub)) revert InvalidProof();
@@ -362,12 +382,13 @@ contract ProofOfOnePolls {
         if (!invited(pollId, nf)) revert NotInvited();
 
         Counters memory cnt = _counters[pollId];
-        uint256[24] memory agg = _loadAgg(pollId);
-        (bytes32 chain, bool revote, bytes28 prevHash) = _record(pollId, p.maxRevotes, nf, ct, cnt, ballotChain[pollId], agg, false);
-        if (revote) _subtract(prevHash, prev, agg);
+        uint256 n = p.numOptions;
+        uint256[60] memory agg = _loadAgg(pollId, n);
+        (bytes32 chain, bool revote, bytes28 prevHash) = _record(pollId, p.maxRevotes, nf, ct, cnt, ballotChain[pollId], agg, n, false);
+        if (revote) _subtract(prevHash, prev, agg, n);
         ballotChain[pollId] = chain;
         _counters[pollId] = cnt;
-        _storeAgg(pollId, agg);
+        _storeAgg(pollId, agg, n);
     }
 
     /// @notice A recovery ballot (Decision Log #52, point 2; design §1 and §1.5): a member
@@ -383,8 +404,8 @@ contract ProofOfOnePolls {
         uint256 nf,
         uint256 idRootNow,
         uint256 idRoot,
-        uint256[16] calldata ct,
-        uint256[16] calldata prev,
+        uint256[40] calldata ct,
+        uint256[40] calldata prev,
         uint256[2] calldata pa,
         uint256[2][2] calldata pb,
         uint256[2] calldata pc
@@ -393,13 +414,13 @@ contract ProofOfOnePolls {
         _checkIdRoot(pollId, p, idRoot);
         if (!identity.isHistoricalRoot(idRootNow)) revert UnknownRoot();
         // Public inputs: pollHash, nf, ciphertexts, then the two identity roots.
-        uint256[20] memory pub;
+        uint256[44] memory pub;
         (uint256 cur, uint256 prv) = _pollHashes(pollId, p);
         pub[0] = cur;
         pub[1] = nf;
-        for (uint256 i = 0; i < 16; i++) pub[2 + i] = ct[i];
-        pub[18] = idRootNow;
-        pub[19] = idRoot;
+        for (uint256 i = 0; i < 40; i++) pub[2 + i] = ct[i];
+        pub[42] = idRootNow;
+        pub[43] = idRoot;
         if (!recoveryVerifier.verifyProof(pa, pb, pc, pub)) {
             pub[0] = prv;
             if (prv == 0 || !recoveryVerifier.verifyProof(pa, pb, pc, pub)) revert InvalidProof();
@@ -407,14 +428,15 @@ contract ProofOfOnePolls {
         if (!invited(pollId, nf)) revert NotInvited();
 
         Counters memory cnt = _counters[pollId];
-        uint256[24] memory agg = _loadAgg(pollId);
-        (bytes32 chain, bool revote, bytes28 prevHash) = _record(pollId, p.maxRevotes, nf, ct, cnt, ballotChain[pollId], agg, true);
-        if (revote) _subtract(prevHash, prev, agg);
+        uint256 n = p.numOptions;
+        uint256[60] memory agg = _loadAgg(pollId, n);
+        (bytes32 chain, bool revote, bytes28 prevHash) = _record(pollId, p.maxRevotes, nf, ct, cnt, ballotChain[pollId], agg, n, true);
+        if (revote) _subtract(prevHash, prev, agg, n);
         recovered[pollId][nf] = true;
         emit RecoveryBallot(pollId, nf);
         ballotChain[pollId] = chain;
         _counters[pollId] = cnt;
-        _storeAgg(pollId, agg);
+        _storeAgg(pollId, agg, n);
     }
 
     /// @notice Submit many ballots of one poll in one transaction (anyone may call, for
@@ -427,9 +449,9 @@ contract ProofOfOnePolls {
         uint256 pollId,
         uint256[] calldata nfs,
         uint256[] calldata idRoots,
-        uint256[16][] calldata cts,
+        uint256[40][] calldata cts,
         IBallotBatchVerifier.Proof[] calldata proofs,
-        uint256[16][] calldata prevs
+        uint256[40][] calldata prevs
     ) external {
         Poll storage p = _openPoll(pollId);
         if (nfs.length == 0 || nfs.length != cts.length || nfs.length != proofs.length || nfs.length != idRoots.length) revert BadBatch();
@@ -445,21 +467,22 @@ contract ProofOfOnePolls {
         Counters memory cnt = _counters[pollId];
         bytes32 chain = ballotChain[pollId];
         uint16 cap = p.maxRevotes;
-        uint256[24] memory agg = _loadAgg(pollId);   // read once, written once per batch
+        uint256 n = p.numOptions;
+        uint256[60] memory agg = _loadAgg(pollId, n);   // read once, written once per batch
         uint256 r;
         for (uint256 i = 0; i < nfs.length; i++) {
             bool revote;
             bytes28 prevHash;
-            (chain, revote, prevHash) = _record(pollId, cap, nfs[i], cts[i], cnt, chain, agg, false);
+            (chain, revote, prevHash) = _record(pollId, cap, nfs[i], cts[i], cnt, chain, agg, n, false);
             if (revote) {
                 if (r >= prevs.length) revert BadPrevious();
-                _subtract(prevHash, prevs[r++], agg);
+                _subtract(prevHash, prevs[r++], agg, n);
             }
         }
         if (r != prevs.length) revert BadPrevious();
         ballotChain[pollId] = chain;
         _counters[pollId] = cnt;
-        _storeAgg(pollId, agg);
+        _storeAgg(pollId, agg, n);
     }
 
     /// @dev The pollHash for the current revocation root and, within the grace period after
@@ -476,7 +499,7 @@ contract ProofOfOnePolls {
         h = pollHashAt[pollId][revRoot];
         if (h == 0) {
             uint256 h1 = poseidon5.poseidon([revRoot, pollId, p.tallyPK[0], p.tallyPK[1], uint256(p.openTime)]);
-            h = poseidon3.poseidon([uint256(7), h1, _policyHash[pollId]]);
+            h = poseidon4.poseidon([uint256(7), h1, _policyHash[pollId], uint256(p.numOptions)]);
             pollHashAt[pollId][revRoot] = h;
             emit PollRevocationRoot(pollId, revRoot, h);
         }
@@ -525,7 +548,7 @@ contract ProofOfOnePolls {
     /// @dev Records one verified ballot and adds it to the running sum; returns the
     ///      extended ballot chain, whether it replaces an earlier ballot, and the hash of
     ///      the replaced ballot, which the caller checks and subtracts (_subtract).
-    function _record(uint256 pollId, uint16 cap, uint256 nf, uint256[16] calldata ct, Counters memory cnt, bytes32 chain, uint256[24] memory agg, bool recovery)
+    function _record(uint256 pollId, uint16 cap, uint256 nf, uint256[40] calldata ct, Counters memory cnt, bytes32 chain, uint256[60] memory agg, uint256 nOpt, bool recovery)
         internal returns (bytes32, bool revote, bytes28 prevHash)
     {
         Slot memory slot = ballots[pollId][nf];
@@ -547,63 +570,87 @@ contract ProofOfOnePolls {
         ballots[pollId][nf] = Slot(bytes28(h), n);
         chain = keccak256(abi.encodePacked(chain, nf, h, uint256(cnt.totalSubmissions)));
         cnt.totalSubmissions++;
-        _accumulate(agg, ct, false);
+        _accumulate(agg, ct, false, nOpt);
         emit Ballot(pollId, nf, ct, uint16(n));
         return (chain, revote, prevHash);
     }
 
     /// @dev Checks that `prev` is the ballot this re-vote replaces and subtracts it.
-    function _subtract(bytes28 prevHash, uint256[16] calldata prev, uint256[24] memory agg) internal pure {
+    function _subtract(bytes28 prevHash, uint256[40] calldata prev, uint256[60] memory agg, uint256 n) internal pure {
         if (bytes28(_ctHash(prev)) != prevHash) revert BadPrevious();
-        _accumulate(agg, prev, true);
+        _accumulate(agg, prev, true, n);
     }
 
-    /// @dev Same encoding as the reference tally: per option j, A_j.x, A_j.y, B_j.x, B_j.y.
-    function _ctHash(uint256[16] calldata ct) internal pure returns (bytes32) {
-        return keccak256(abi.encodePacked(
-            ct[0], ct[1], ct[8], ct[9], ct[2], ct[3], ct[10], ct[11],
-            ct[4], ct[5], ct[12], ct[13], ct[6], ct[7], ct[14], ct[15]));
+    /// @dev Same encoding as the reference tally: per slot j, A_j.x, A_j.y, B_j.x, B_j.y, for all 10 slots.
+    function _ctHash(uint256[40] calldata ct) internal pure returns (bytes32) {
+        uint256[40] memory o;
+        for (uint256 j = 0; j < K; j++) {
+            o[4 * j] = ct[2 * j];
+            o[4 * j + 1] = ct[2 * j + 1];
+            o[4 * j + 2] = ct[20 + 2 * j];
+            o[4 * j + 3] = ct[21 + 2 * j];
+        }
+        return keccak256(abi.encodePacked(o));
     }
 
-    /// @dev agg += ct (or −ct). Each of the 8 points (x, y) is affine; −(x, y) = (−x, y).
-    function _accumulate(uint256[24] memory agg, uint256[16] calldata ct, bool negate) internal pure {
-        for (uint256 q = 0; q < 8; q++) {
-            uint256 x = ct[2 * q];
-            if (negate && x != 0) x = BabyJubjub.P - x;
-            (agg[3 * q], agg[3 * q + 1], agg[3 * q + 2]) =
-                BabyJubjub.add(agg[3 * q], agg[3 * q + 1], agg[3 * q + 2], x, ct[2 * q + 1], 1);
+    /// @dev Working copy: point q (A_j at q = j, B_j at q = 10 + j) is projective (X, Y, Z) at
+    ///      agg[3q..3q+2]. Only the first n slots are used; the others are the identity, which the
+    ///      ballot proof enforces for every ballot, so they are never read or written.
+    function _accumulate(uint256[60] memory agg, uint256[40] calldata ct, bool negate, uint256 n) internal pure {
+        for (uint256 j = 0; j < n; j++) {
+            for (uint256 h = 0; h < 2; h++) {
+                uint256 q = j + 10 * h;
+                uint256 x = ct[2 * q];
+                if (negate && x != 0) x = BabyJubjub.P - x;
+                (agg[3 * q], agg[3 * q + 1], agg[3 * q + 2]) =
+                    BabyJubjub.add(agg[3 * q], agg[3 * q + 1], agg[3 * q + 2], x, ct[2 * q + 1], 1);
+            }
         }
     }
 
-    /// @notice The running sum (A_j, B_j) of the counted ballots, affine:
-    ///         A_0..A_3 then B_0..B_3, each (x, y).
-    function aggregate(uint256 pollId) public view returns (uint256[2][8] memory out) {
-        uint256[16] storage g = _agg[pollId];
-        for (uint256 q = 0; q < 8; q++) (out[q][0], out[q][1]) = (g[2 * q] - 1, g[2 * q + 1] - 1);
+    /// @notice The running sum (A_j, B_j) of the counted ballots, affine: A_0..A_9 then
+    ///         B_0..B_9, each (x, y); the identity (0, 1) in the slots the poll does not use.
+    function aggregate(uint256 pollId) public view returns (uint256[2][20] memory out) {
+        uint256 n = _polls[pollId].numOptions;
+        uint256[40] storage g = _agg[pollId];
+        for (uint256 q = 0; q < 20; q++) {
+            if (q % 10 < n) (out[q][0], out[q][1]) = (g[2 * q] - 1, g[2 * q + 1] - 1);
+            else (out[q][0], out[q][1]) = (0, 1);
+        }
     }
 
-    /// @dev Stored affine sum → projective working copy (Z = 1).
-    function _loadAgg(uint256 pollId) internal view returns (uint256[24] memory a) {
-        uint256[16] storage g = _agg[pollId];
-        for (uint256 q = 0; q < 8; q++) (a[3 * q], a[3 * q + 1], a[3 * q + 2]) = (g[2 * q] - 1, g[2 * q + 1] - 1, 1);
+    /// @dev Stored affine sum → projective working copy (Z = 1), for the first n slots.
+    function _loadAgg(uint256 pollId, uint256 n) internal view returns (uint256[60] memory a) {
+        uint256[40] storage g = _agg[pollId];
+        for (uint256 j = 0; j < n; j++) {
+            for (uint256 h = 0; h < 2; h++) {
+                uint256 q = j + 10 * h;
+                (a[3 * q], a[3 * q + 1], a[3 * q + 2]) = (g[2 * q] - 1, g[2 * q + 1] - 1, 1);
+            }
+        }
     }
 
-    /// @dev Projective working copy → stored affine sum, with one inversion for all eight
-    ///      points (Montgomery's trick). Z ≠ 0 for every point the addition formula yields.
-    function _storeAgg(uint256 pollId, uint256[24] memory a) internal {
+    /// @dev Projective working copy → stored affine sum, with one inversion for all 2n points
+    ///      (Montgomery's trick). Z ≠ 0 for every point the addition formula yields.
+    function _storeAgg(uint256 pollId, uint256[60] memory a, uint256 n) internal {
         uint256 P = BabyJubjub.P;
-        uint256[8] memory pre;
+        uint256 m = 2 * n;
+        uint256[20] memory pre;
         uint256 acc = 1;
-        for (uint256 q = 0; q < 8; q++) { pre[q] = acc; acc = mulmod(acc, a[3 * q + 2], P); }
+        for (uint256 k = 0; k < m; k++) { uint256 q = _q(k, n); pre[k] = acc; acc = mulmod(acc, a[3 * q + 2], P); }
         uint256 inv = BabyJubjub.expmod(acc, P - 2, P);
-        uint256[16] storage g = _agg[pollId];
-        for (uint256 q = 8; q > 0; q--) {
-            uint256 zi = mulmod(inv, pre[q - 1], P);           // 1 / Z_q
-            inv = mulmod(inv, a[3 * (q - 1) + 2], P);
-            g[2 * (q - 1)] = mulmod(a[3 * (q - 1)], zi, P) + 1;
-            g[2 * (q - 1) + 1] = mulmod(a[3 * (q - 1) + 1], zi, P) + 1;
+        uint256[40] storage g = _agg[pollId];
+        for (uint256 k = m; k > 0; k--) {
+            uint256 q = _q(k - 1, n);
+            uint256 zi = mulmod(inv, pre[k - 1], P);           // 1 / Z_q
+            inv = mulmod(inv, a[3 * q + 2], P);
+            g[2 * q] = mulmod(a[3 * q], zi, P) + 1;
+            g[2 * q + 1] = mulmod(a[3 * q + 1], zi, P) + 1;
         }
     }
+
+    /// @dev The k-th used point: A_0..A_{n-1}, then B_0..B_{n-1}.
+    function _q(uint256 k, uint256 n) internal pure returns (uint256) { return k < n ? k : 10 + (k - n); }
 
     // ---------------------------------------------------------------- results
 
@@ -613,22 +660,33 @@ contract ProofOfOnePolls {
     ///         the ballot chain, Σ counts = distinct voters ≤ eligible, the trustee keys against
     ///         the commitment made at poll creation, and t distinct trustees in increasing
     ///         order. The tally proof π_tally proves the rest: every trustee's Chaum–Pedersen
-    ///         proof for every option, the Lagrange combination D_j = Σ λ_i·D_ij, and
+    ///         proof for every slot, the Lagrange combination D_j = Σ λ_i·D_ij, and
     ///         B_j = D_j + count_j·G, against the contract's own running totals. A result that
     ///         passes is final at once.
     /// @dev Reference simplification: anyone may publish (the spec requires t-of-n trustee
     ///      signatures). Since only a correct result can pass, this costs no correctness.
     ///      The partial decryptions themselves go into the published transcript (archive).
+    /// @notice A tally proof π_tally for five slots (Decision #91).
+    struct TallyProof { uint256[2] a; uint256[2][2] b; uint256[2] c; }
+
+    /// @param proofs one tally proof for slots 0–4, and a second for slots 5–9 when the poll
+    ///        has more than 5 options (Decision #91)
     function publish(uint256 pollId, Result calldata r, uint256[] calldata trustees, uint256[2][] calldata keys,
-        uint256[2] calldata a, uint256[2][2] calldata b, uint256[2] calldata c) external
+        TallyProof[] calldata proofs) external
     {
         Poll storage p = _polls[pollId];
         if (p.state != State.Open) revert BadState();
         if (block.timestamp < p.closeTime) revert NotClosed();
         if (block.timestamp >= p.resultDeadline) revert BadState();
         if (r.finalBallotChain != ballotChain[pollId]) revert ChainMismatch();
+        uint256 n = p.numOptions;
+        if (proofs.length != (n > TALLY_SLOTS ? 2 : 1)) revert BadPartials();
         uint256 sum;
-        for (uint256 j = 0; j < K; j++) sum += r.counts[j];
+        for (uint256 j = 0; j < K; j++) {
+            sum += r.counts[j];
+            // a slot the poll does not use: no count, and D is the identity (Decision #91)
+            if (j >= n && (r.counts[j] != 0 || r.D[j][0] != 0 || r.D[j][1] != 1)) revert CountsMismatch();
+        }
         if (sum != distinctVoters(pollId)) revert CountsMismatch();      // one-hot ballots
         // bound check (C5): members who joined while the poll was open may answer it
         // (Decision #62), so the bound is every membership ever registered when the result is
@@ -644,7 +702,10 @@ contract ProofOfOnePolls {
             idx[i] = trustees[i];
             if (idx[i] == 0 || idx[i] > p.trustees || (i > 0 && idx[i] <= idx[i - 1])) revert BadPartials();
         }
-        if (!tallyVerifier.verifyProof(a, b, c, _tallyInputs(pollId, r, keys, idx))) revert InvalidTallyProof();
+        for (uint256 h = 0; h < proofs.length; h++) {
+            TallyProof calldata t = proofs[h];
+            if (!tallyVerifier.verifyProof(t.a, t.b, t.c, _tallyInputs(pollId, h * TALLY_SLOTS, r, keys, idx))) revert InvalidTallyProof();
+        }
         Result storage s = _results[pollId];
         s.counts = r.counts;
         s.finalBallotChain = r.finalBallotChain;
@@ -657,23 +718,31 @@ contract ProofOfOnePolls {
         emit ResultFinal(pollId);
     }
 
-    /// @dev Public inputs of π_tally, in the circuit's order: pollId, A_0..A_3, B_0..B_3,
-    ///      counts, the t trustee keys, their Lagrange coefficients, D_0..D_3.
-    function _tallyInputs(uint256 pollId, Result calldata r, uint256[2][] calldata keys, uint256[] memory idx)
-        internal view returns (uint256[38] memory pub)
+    /// @dev Public inputs of π_tally for slots j0..j0+4, in the circuit's order: pollId, j0,
+    ///      A_j0..A_j0+4, B_j0..B_j0+4, their counts, the t trustee keys, their Lagrange
+    ///      coefficients, D_j0..D_j0+4. Slots the poll does not use are the identity point.
+    function _tallyInputs(uint256 pollId, uint256 j0, Result calldata r, uint256[2][] calldata keys, uint256[] memory idx)
+        internal view returns (uint256[46] memory pub)
     {
         pub[0] = pollId;
-        uint256[16] storage g = _agg[pollId];
-        for (uint256 q = 0; q < 16; q++) pub[1 + q] = g[q] - 1;   // A_j then B_j, affine
-        for (uint256 j = 0; j < K; j++) {
-            pub[17 + j] = r.counts[j];
-            pub[30 + 2 * j] = r.D[j][0];
-            pub[31 + 2 * j] = r.D[j][1];
+        pub[1] = j0;
+        uint256 n = _polls[pollId].numOptions;
+        uint256[40] storage g = _agg[pollId];
+        for (uint256 k = 0; k < TALLY_SLOTS; k++) {
+            uint256 j = j0 + k;
+            bool used = j < n;
+            pub[2 + 2 * k] = used ? g[2 * j] - 1 : 0;              // A_j
+            pub[3 + 2 * k] = used ? g[2 * j + 1] - 1 : 1;
+            pub[12 + 2 * k] = used ? g[20 + 2 * j] - 1 : 0;        // B_j
+            pub[13 + 2 * k] = used ? g[21 + 2 * j] - 1 : 1;
+            pub[22 + k] = r.counts[j];
+            pub[36 + 2 * k] = r.D[j][0];
+            pub[37 + 2 * k] = r.D[j][1];
         }
         for (uint256 i = 0; i < TALLY_T; i++) {
-            pub[21 + 2 * i] = keys[idx[i] - 1][0];
-            pub[22 + 2 * i] = keys[idx[i] - 1][1];
-            pub[27 + i] = _lagrange0(idx, i);
+            pub[27 + 2 * i] = keys[idx[i] - 1][0];
+            pub[28 + 2 * i] = keys[idx[i] - 1][1];
+            pub[33 + i] = _lagrange0(idx, i);
         }
     }
 

@@ -84,6 +84,8 @@ The tests run on ganache, an in-process EVM. They use **real** Groth16 proofs fo
 
 ## Measured gas (reference, unoptimised)
 
+Since Decision #91 every ballot has 10 slots ([design note](../../docs/specs/up-to-ten-options-v0.1.md), section 5): a voter's first ballot costs 669,656 gas in a 2-option poll, 731,864 in a 4-option poll and 825,134 in a 7-option poll; `publish` costs 1,088,809 with one tally proof (up to 5 options) and 1,692,037 with two. The table below is from before that change.
+
 | Operation | Gas | Spec estimate |
 |---|---|---|
 | `register` (π_reg verification, storage, chain hash) | 334,601 | about 300,000 |

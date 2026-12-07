@@ -22,12 +22,15 @@
 //      unless requiredNat == 0                                   eligibility
 //      (which document, and the member's other nationalities, stay hidden)
 //   6. every v_j ∈ {0,1} and Σ v_j = 1                           well-formed one-hot
+//   6b. v_j = 0 and r_j = 0 for every slot j ≥ n, the poll's       options within the poll
+//      number of options, so those slots are the identity point (Decision #91)
 //   7. A_j = r_j·G and B_j = v_j·G + r_j·PK for every j           encryption
 //   8. ctxHash is bound to the proof                              no replay elsewhere
 //   9. pollHash = Poseidon(7, Poseidon(revRoot, pollId, PK.x, PK.y, openTime),
-//                         Poseidon(maxBirthDay, minBirthDay, minExpiryMonth, requiredNat, ctxHash))
+//                         Poseidon(maxBirthDay, minBirthDay, minExpiryMonth, requiredNat, ctxHash), n)
 //
-// PUBLIC INPUTS (19): pollHash, nf, idRoot, and the 16 ciphertext coordinates. The
+// PUBLIC INPUTS (43): pollHash, nf, idRoot, and the 40 ciphertext coordinates of the
+// 10 slots (Decision #91; 19 inputs and 4 slots before). The
 // other per-poll values are private inputs bound by pollHash, which the contract
 // computes once when the poll is created. This saves about 50,000 gas per ballot compared
 // with making all nine public (docs/specs/implementation-notes-v0.1.md).
@@ -125,6 +128,7 @@ template Ballot(depth, revDepth, k) {
     signal input minExpiryMonth;
     signal input requiredNat;        // 0 = any nationality
     signal input ctxHash;
+    signal input numOptions;         // n: the poll uses slots 0..n-1 (2 ≤ n ≤ 10, checked by the contract; Decision #91)
 
     // ----------------------------------------------------------- private inputs
     signal input s;
@@ -252,11 +256,23 @@ template Ballot(depth, revDepth, k) {
     sum[0] <== 0;
     component rG[k];
     component rPK[k];
+    component on[k];
+    // n is bound by pollHash and checked by the contract (2 ≤ n ≤ 10); the circuit also keeps it
+    // below 16 so that the 4-bit comparisons below are sound whatever the contract does
+    component nBits = Num2Bits(4);
+    nBits.in <== numOptions;
     component add[k];
     signal vGx[k];
     signal vGy[k];
     for (var j = 0; j < k; j++) {
         v[j] * (v[j] - 1) === 0;
+        // a slot outside the poll (j ≥ n) holds neither a vote nor randomness, so its
+        // ciphertext is the identity point (0, 1), (0, 1) (Decision #91)
+        on[j] = LessThan(4);
+        on[j].in[0] <== j;
+        on[j].in[1] <== numOptions;
+        v[j] * (1 - on[j].out) === 0;
+        r[j] * (1 - on[j].out) === 0;
         sum[j + 1] <== sum[j] + v[j];
 
         rG[j] = MulG();
@@ -295,11 +311,12 @@ template Ballot(depth, revDepth, k) {
     ph2.inputs[2] <== minExpiryMonth;
     ph2.inputs[3] <== requiredNat;
     ph2.inputs[4] <== ctxHash;
-    component ph = Poseidon(3);
+    component ph = Poseidon(4);
     ph.inputs[0] <== 7;              // domain tag TAG.POLL
     ph.inputs[1] <== ph1.out;
     ph.inputs[2] <== ph2.out;
+    ph.inputs[3] <== numOptions;     // Decision #91
     ph.out === pollHash;
 }
 
-component main {public [pollHash, nf, idRoot, CA, CB]} = Ballot(32, 32, 4);
+component main {public [pollHash, nf, idRoot, CA, CB]} = Ballot(32, 32, 10);

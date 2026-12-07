@@ -13,7 +13,9 @@ use std::str::FromStr;
 
 type Error = Box<dyn std::error::Error + Send + Sync>;
 
-const K: usize = 4;
+/// Slots per ballot; a poll uses the first n of them, 2 ≤ n ≤ 10 (Decision #91).
+const K: usize = 10;
+const MIN_OPTIONS: usize = 2;
 const DEPTH: usize = 32;
 const TAG_NULLIFIER: u64 = 1;
 const TAG_POLL: u64 = 7;
@@ -38,6 +40,13 @@ fn frs(v: &Value) -> Result<Vec<Fr>, Error> {
 }
 fn pt(v: &Value) -> Result<Pt, Error> { let a = frs(v)?; if a.len() != 2 { return Err("[x, y] expected".into()) } Ok((a[0], a[1])) }
 fn pj(p: &Pt) -> Value { json!([dec(&p.0), dec(&p.1)]) }
+fn identity() -> Pt { (Fr::zero(), Fr::from(1u64)) }
+/// The poll's number of options, `numOptions`, from 2 to 10 (Decision #91).
+fn options(poll: &Value) -> Result<usize, Error> {
+    let n = get(poll, "numOptions")?.as_u64().ok_or("numOptions: number expected")? as usize;
+    if n < MIN_OPTIONS || n > K { return Err("numOptions: from 2 to 10 expected".into()); }
+    Ok(n)
+}
 fn strs(xs: &[Fr]) -> Vec<String> { xs.iter().map(dec).collect() }
 
 /// A binary Poseidon tree with empty leaves 0, as IncrementalTree in trees.js.
@@ -136,9 +145,12 @@ pub fn revocation_witness(v: &Value) -> Result<Value, Error> {
 /// two ballots with equal values always have equal plaintexts (identical ballots); two
 /// different answers never share values, whatever revision a phone uses (review of deployment
 /// 5, A2/F-01).
-pub fn ballot_randomness(s: &Fr, poll_id: &Fr, revision: u64, choice: usize) -> Result<Vec<Sc>, Error> {
-    if choice >= K { return Err("choice out of range".into()); }
+/// Slots from n on get no randomness (Decision #91).
+pub fn ballot_randomness(s: &Fr, poll_id: &Fr, revision: u64, choice: usize, n: usize) -> Result<Vec<Sc>, Error> {
+    if n < MIN_OPTIONS || n > K { return Err("numOptions: from 2 to 10 expected".into()); }
+    if choice >= n { return Err("choice out of range".into()); }
     (0..K).map(|j| {
+        if j >= n { return Ok(Sc::zero()); }
         let x = h(&[Fr::from(TAG_BALLOT_RAND), *s, *poll_id, Fr::from(revision), Fr::from(choice as u64), Fr::from(j as u64)])?;
         let r = Sc::from_le_bytes_mod_order(&x.into_bigint().to_bytes_le());
         if r.is_zero() { return Err("zero ballot randomness".into()); }
@@ -148,17 +160,19 @@ pub fn ballot_randomness(s: &Fr, poll_id: &Fr, revision: u64, choice: usize) -> 
 
 /// π_vote's inputs. `v` holds:
 ///   member {s, salt}, attrs {birthDay, sexCode, natCode, expMonth, notBefore?}, credential {rn}
-///   poll {pollId, PK: [x, y], idRoot, revRoot, ctxHash, openTime,
+///   poll {pollId, PK: [x, y], idRoot, revRoot, ctxHash, openTime, numOptions,
 ///         policy {maxBirthDay, minBirthDay, minExpiryMonth, requiredNat}}
 ///   (idRoot: the root the path below leads to, any root the registry has held; Decision #62)
 ///   idPath {siblings, pathIndex}, rev {lowValue, nextValue, siblings, pathIndex}
-///   choice (0..3), and revision (randomness from the secret), or r (4 decimal scalars, tests)
+///   choice (0..n-1), and revision (randomness from the secret), or r (10 decimal scalars,
+///   zero from slot n on; tests)
 /// Returns {input, nf, C: [{A, B}], r: [...]}; nf, C and r form the phone's receipt.
 pub fn ballot_input(v: &Value) -> Result<Value, Error> {
     let m = get(v, "member")?; let at = get(v, "attrs")?; let poll = get(v, "poll")?; let pol = get(poll, "policy")?;
     let idp = get(v, "idPath")?; let rev = get(v, "rev")?;
     let choice = get(v, "choice")?.as_u64().ok_or("choice: number expected")? as usize;
-    if choice >= K { return Err("choice out of range".into()); }
+    let n = options(poll)?;
+    if choice >= n { return Err("choice out of range".into()); }
     let s = Sc::from_str(get(m, "s")?.as_str().ok_or("s: decimal expected")?).map_err(|_| "s: bad scalar")?;
     let s_fr = num(m, "s")?;
     let (bd, exp) = (big(at, "birthDay")?, big(at, "expMonth")?);
@@ -176,14 +190,17 @@ pub fn ballot_input(v: &Value) -> Result<Value, Error> {
             .map(|x| x.as_str().and_then(|t| Sc::from_str(t).ok()).ok_or_else(|| Error::from("r: scalar expected"))).collect::<Result<_, _>>()?
     } else {
         let rev = get(v, "revision")?.as_u64().ok_or("revision: number expected")?;
-        ballot_randomness(&s_fr, &poll_id, rev, choice)?
+        ballot_randomness(&s_fr, &poll_id, rev, choice, n)?
     };
-    if r.len() != K || r.iter().any(|x| x.is_zero()) { return Err("r: four non-zero scalars expected".into()); }
+    if r.len() != K || r.iter().enumerate().any(|(j, x)| x.is_zero() != (j >= n)) {
+        return Err("r: ten scalars expected, non-zero exactly in the poll's slots".into());
+    }
 
     let pk = pt(get(poll, "PK")?)?;
     let g = g8();
     let mut ca = vec![]; let mut cb = vec![];
     for j in 0..K {
+        if j >= n { ca.push(identity()); cb.push(identity()); continue; }   // an empty slot (Decision #91)
         let a = mul(&g, &r[j]);
         let rp = mul(&pk, &r[j]);
         let b = if j == choice { add(&g, &rp) } else { rp };
@@ -193,12 +210,12 @@ pub fn ballot_input(v: &Value) -> Result<Value, Error> {
     let (id_root, rev_root, ctx) = (num(poll, "idRoot")?, num(poll, "revRoot")?, num(poll, "ctxHash")?);
     let h1 = h(&[rev_root, poll_id, pk.0, pk.1, Fr::from(open_time as u64)])?;
     let h2 = h(&[Fr::from(max_bd as u64), Fr::from(min_bd as u64), Fr::from(min_exp as u64), Fr::from(req as u64), ctx])?;
-    let poll_hash = h(&[Fr::from(TAG_POLL), h1, h2])?;
+    let poll_hash = h(&[Fr::from(TAG_POLL), h1, h2, Fr::from(n as u64)])?;
     let _ = s;
     let input = json!({
         "pollHash": dec(&poll_hash), "idRoot": dec(&id_root), "openTime": open_time.to_string(), "revRoot": dec(&rev_root), "pollId": dec(&poll_id), "nf": dec(&nf),
         "PK": pj(&pk), "maxBirthDay": max_bd.to_string(), "minBirthDay": min_bd.to_string(), "minExpiryMonth": min_exp.to_string(),
-        "requiredNat": req.to_string(), "ctxHash": dec(&ctx),
+        "requiredNat": req.to_string(), "ctxHash": dec(&ctx), "numOptions": n.to_string(),
         "CA": ca.iter().map(pj).collect::<Vec<_>>(), "CB": cb.iter().map(pj).collect::<Vec<_>>(),
         "s": dec(&s_fr), "birthDay": bd.to_string(), "sexCode": big(at, "sexCode")?.to_string(),
         "nat": [nat.to_string(), "0", "0"], "exp": [exp.to_string(), "0", "0"], "docSel": ["1", "0", "0"], "notBefore": not_before.to_string(),
@@ -251,7 +268,7 @@ fn be32(x: &Fr) -> [u8; 32] {
 }
 
 /// The ballot hash the contract keeps for a nullifier (`ballots(pollId, nf).ballotHash`):
-/// the first 28 bytes of Keccak-256 over A_j.x, A_j.y, B_j.x, B_j.y for each option j.
+/// the first 28 bytes of Keccak-256 over A_j.x, A_j.y, B_j.x, B_j.y for each of the 10 slots.
 pub fn ballot_hash(ca: &[Pt], cb: &[Pt]) -> String {
     let mut data = Vec::with_capacity(32 * 4 * K);
     for j in 0..K { for v in [ca[j].0, ca[j].1, cb[j].0, cb[j].1] { data.extend_from_slice(&be32(&v)); } }
@@ -260,7 +277,7 @@ pub fn ballot_hash(ca: &[Pt], cb: &[Pt]) -> String {
 }
 
 /// Decision #62, principle 2: the answer recorded for this member, found without a stored
-/// receipt. `v`: {member {s}, poll {pollId, PK}, count (ballots recorded for the nullifier),
+/// receipt. `v`: {member {s}, poll {pollId, PK, numOptions}, count (ballots recorded for the nullifier),
 /// ballotHash (hex of the 28 bytes the contract keeps)}. Tries every answer with the
 /// randomness of each revision and answer, newest revision first. Returns {choice, revision, ct} if this
 /// membership made the recorded ballot, or {choice: null} if it did not (for example a
@@ -269,16 +286,17 @@ pub fn recorded_answer(v: &Value) -> Result<Value, Error> {
     let m = get(v, "member")?; let poll = get(v, "poll")?;
     let s = num(m, "s")?; let poll_id = num(poll, "pollId")?;
     let pk = pt(get(poll, "PK")?)?;
+    let n = options(poll)?;
     let count = get(v, "count")?.as_u64().ok_or("count: number expected")?;
     let want = get(v, "ballotHash")?.as_str().ok_or("ballotHash: hex expected")?.trim_start_matches("0x").to_lowercase();
     // At most the contract's cap of changes: a larger count is not believed (a relay could send one).
     if count > 64 { return Err("count: more ballots than any poll allows".into()); }
     let g = g8();
     for rev in (0..count).rev() {
-        for choice in 0..K {
-            let r = ballot_randomness(&s, &poll_id, rev, choice)?;
-            let ca: Vec<Pt> = r.iter().map(|x| mul(&g, x)).collect();
-            let rp: Vec<Pt> = r.iter().map(|x| mul(&pk, x)).collect();
+        for choice in 0..n {
+            let r = ballot_randomness(&s, &poll_id, rev, choice, n)?;
+            let ca: Vec<Pt> = (0..K).map(|j| if j < n { mul(&g, &r[j]) } else { identity() }).collect();
+            let rp: Vec<Pt> = (0..K).map(|j| if j < n { mul(&pk, &r[j]) } else { identity() }).collect();
             let cb: Vec<Pt> = (0..K).map(|j| if j == choice { add(&g, &rp[j]) } else { rp[j] }).collect();
             if ballot_hash(&ca, &cb) == want {
                 let ct: Vec<String> = ca.iter().chain(cb.iter()).flat_map(|p| [dec(&p.0), dec(&p.1)]).collect();

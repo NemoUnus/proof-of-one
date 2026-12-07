@@ -16,7 +16,7 @@ const A = require("../../ballot-circuit/src/attrs");
 
 const ZKEY = path.join(__dirname, "..", "setup", "registration_test.zkey");
 const VKEY = JSON.parse(fs.readFileSync(path.join(__dirname, "..", "setup", "vkey_test.json"), "utf8"));
-const BALLOT_ZKEY = path.join(__dirname, "..", "..", "ballot-circuit", "setup", "ballot_test.zkey");
+const BALLOT_ZKEY = require("../../ballot-circuit/src/zkey").zkey("ballot_test.zkey");
 const BALLOT_VKEY = JSON.parse(fs.readFileSync(path.join(__dirname, "..", "..", "ballot-circuit", "setup", "vkey_test.json"), "utf8"));
 const ATTRS = { birthDay: A.dayNumber(1988, 4, 12), natCode: 250, sexCode: 2, expiryMonth: 24400 };
 
@@ -109,9 +109,9 @@ test("end to end: register → batch → vote; re-enrolment revokes the old iden
   const LATER = BigInt(Math.floor(Date.now() / 1000)) + 3600n;   // polls opened after the re-enrolment
   const vote = async (who, pollId, openTime = LATER) => {
     const m = { ...who.member, index: reg.indexOf(who.leaf) };
-    const b = B.buildBallot(P, { pollId, PK: keys.PK, policy, ctxHash: 1n, openTime, member: m, leafIndex: m.index, idTree: reg.idTree, revTree: reg.revTree, choice: 1 });
+    const b = B.buildBallot(P, { pollId, PK: keys.PK, numOptions: 4, policy, ctxHash: 1n, openTime, member: m, leafIndex: m.index, idTree: reg.idTree, revTree: reg.revTree, choice: 1 });
     const { proof } = await B.prove(b.input, BALLOT_ZKEY);
-    const signals = B.publicSignals(P, { idRoot: reg.idTree.root, revRoot: reg.revTree.root, pollId, nf: b.nf, PK: keys.PK, policy, ctxHash: 1n, openTime, C: b.C });
+    const signals = B.publicSignals(P, { idRoot: reg.idTree.root, revRoot: reg.revTree.root, pollId, nf: b.nf, PK: keys.PK, policy, ctxHash: 1n, openTime, numOptions: 4, C: b.C });
     return B.verify(BALLOT_VKEY, signals, proof);
   };
   assert.equal(await vote(alice, 501n), true, "registered member can vote");
@@ -123,7 +123,7 @@ test("end to end: register → batch → vote; re-enrolment revokes the old iden
   await enrol(reg); await enrol(reg); // other people's registrations fill the batch
   reg.insertBatch();
 
-  assert.throws(() => B.buildBallot(P, { pollId: 502n, PK: keys.PK, policy, ctxHash: 1n, openTime: LATER, member: { ...alice.member, index: reg.indexOf(alice.leaf) }, leafIndex: reg.indexOf(alice.leaf), idTree: reg.idTree, revTree: reg.revTree, choice: 0 }), /revoked/, "old identity can no longer vote");
+  assert.throws(() => B.buildBallot(P, { pollId: 502n, PK: keys.PK, numOptions: 4, policy, ctxHash: 1n, openTime: LATER, member: { ...alice.member, index: reg.indexOf(alice.leaf) }, leafIndex: reg.indexOf(alice.leaf), idTree: reg.idTree, revTree: reg.revTree, choice: 0 }), /revoked/, "old identity can no longer vote");
   assert.equal(await vote(alice2, 502n), true, "new identity can vote in a poll opened after it was issued");
   await assert.rejects(vote(alice2, 503n, 1000n), /issued after the poll opened/, "but not in a poll that was already open (Decision #62)");
   assert.equal(await vote(bob, 502n), true, "others are unaffected");
