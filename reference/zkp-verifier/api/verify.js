@@ -110994,7 +110994,7 @@ var init_verify = __esm({
       throw new Refusal(status, message);
     };
     day = (s) => String(s).slice(0, 10);
-    reason = (e) => String(e?.message || e || "unknown").split("\n")[0].replace(/(0x)?[0-9a-fA-F]{6,}|\d{4,}/g, "#").replace(/[^\w .,:;()\/'#-]/g, "").slice(0, 160);
+    reason = (e) => String(e?.message || e || "unknown").split("\n")[0].replace(/\S*<\S*/g, "#").replace(/(0x)?[0-9a-fA-F]{6,}|\d{4,}|\b[A-Z]{3,}\b/g, "#").replace(/[^\w .,:;()\/'#-]/g, "").slice(0, 160);
   }
 });
 

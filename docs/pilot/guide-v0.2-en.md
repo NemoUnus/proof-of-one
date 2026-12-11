@@ -3,7 +3,7 @@
 ## Before you start, have these ready
 
 - **Your own passport**, with a chip and still valid. A passport with a chip has a small symbol like a camera on its cover.
-- **A phone**: an Android phone with NFC, or an iPhone.
+- **A phone**: an Android phone with NFC, or an iPhone with iOS 16.4 or later.
 - **About fifteen minutes** and a well-lit place.
 - **A password** of at least 8 characters that you will not forget. Write it down somewhere safe: if it is forgotten, nobody can recover it.
 - If the internet is restricted where you are, **turn on a VPN** and leave it on until you have finished.

@@ -72,7 +72,7 @@ const REGISTRY_ABI = [
   "error CredentialUsed()", "error InvalidProof()", "error TreeFull()",
 ];
 const REG_GAS_CAP = 2500000n; // a registration with its insertion into the tree uses about 1,580,000 gas
-const GAS_CAP = 900000n; // a single ballot uses about 520,000 gas in the reference tests
+const GAS_CAP = 2000000n; // 10 slots (Decision #91): about 953,000 for a first ballot of a 10-option poll, 974,000 for a changed answer, and about 700,000 more for the first ballot after a revocation-root change (docs/specs/up-to-ten-options-v0.1.md, section 5; review of v0.22, H2)
 const CORS = { "access-control-allow-origin": "*", "access-control-allow-methods": "POST, GET, OPTIONS", "access-control-allow-headers": "content-type" };
 const reply = (status, body) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json", ...CORS } });
 

@@ -54,11 +54,14 @@ At publication the contract checks the proof for slots 0–4, and also the proof
 | `vote`, a voter's first ballot, 2-option poll | – | 669,656 |
 | `vote`, a voter's first ballot, 4-option poll | 522,580 | 731,864 |
 | `vote`, a voter's first ballot, 7-option poll | – | 825,134 |
+| `vote`, a voter's first ballot, 10-option poll | – | 952,676 |
+| `vote`, a changed answer, 10-option poll | – | 974,022 |
+| `vote`, the first ballot after the revocation root changed, 4-option poll | – | 1,432,674 |
 | `publish`, 4-option poll (one tally proof) | 853,274 | 1,088,809 |
 | `publish`, 7-option poll (two tally proofs) | – | 1,692,037 |
 | `createPoll`, 4 options / 10 options | 3,640,236 | 3,710,871 / 4,228,863 |
 
-  A ballot costs about 210,000 gas more than before for the same poll, mostly for the 24 extra public inputs of the proof, and about 30,000 more for each further option. On the test network this is paid by the relay's test funds.
+  A ballot costs about 210,000 gas more than before for the same poll, mostly for the 24 extra public inputs of the proof, and about 30,000 more for each further option. On the test network this is paid by the relay's test funds. The relay refuses ballots above 2,000,000 gas (it was 900,000, which would have refused every ballot of a 10-option poll; independent review of v0.22, H2).
 
 ## 6. Apps, relay and tools
 

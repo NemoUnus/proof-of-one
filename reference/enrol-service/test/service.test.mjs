@@ -491,8 +491,20 @@ test("iPhone: refusals; the session is spent; sessions do not cross paths", asyn
   assert.match(r.body.error, /face match/);
   const again = await call("POST", "/zkp/enrol", { session: r.session, cm: "4243", proofs: [{}], result: {} });
   assert.strictEqual(again.status, 409);
-  assert.strictEqual((await iphone(A, { says: "down" })).status, 502);
+  // review of v0.22, M1: a check that could not be made leaves the session usable, with the same proofs
+  const down = await iphone(A, { says: "down" });
+  assert.strictEqual(down.status, 502);
   assert.strictEqual((await iphone(A, { says: { status: 500, body: {} } })).status, 502);
+  verifierSays = { body: { verified: true, fields: {}, mrz: mrzOf(A) } };
+  const retry = await call("POST", "/zkp/enrol", { session: down.session, cm: "4243", proofs: [{ p: 1 }], result: { r: 1 } });
+  assert.strictEqual(retry.status, 200, JSON.stringify(retry.body));
+  // only one such retry per session
+  verifierSays = "down";
+  const d2 = await iphone(A, { says: "down" });
+  assert.strictEqual(d2.status, 502);
+  assert.strictEqual((await call("POST", "/zkp/enrol", { session: d2.session, cm: "4243", proofs: [{ p: 1 }], result: { r: 1 } })).status, 502);
+  assert.strictEqual((await call("POST", "/zkp/enrol", { session: d2.session, cm: "4243", proofs: [{ p: 1 }], result: { r: 1 } })).status, 409);
+  env.DB.sql.prepare("DELETE FROM members").run();
   assert.strictEqual((await iphone({ ...A, issuer: "XXX", nationality: "XXX" })).status, 403);
   assert.strictEqual((await iphone(A, { cm: "0" })).status, 400);
   assert.strictEqual(env.DB.sql.prepare("SELECT count(*) AS n FROM members").get().n, 0);

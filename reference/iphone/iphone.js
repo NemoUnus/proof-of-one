@@ -41,13 +41,18 @@
       rejected: "The request was declined in the ZKPassport app.", done: "You are a member.", restored: "Your membership is restored.",
       number: "Your member number", numberNote: "Keep it private. It is the same on every phone.",
       card: "Verified human", nat: "Nationality", age: "Age", joined: "Joined", waveOf: (n) => "thousand no. " + n, band: (a, b) => a + "–" + b,
-      cardNote: "Only you see this card, here. Do not share a picture of it together with your member number.",
+      cardNote: "Only you see this card, here. Please do not take screenshots of this page.",
+      showNumber: "Show my member number", hideNumber: "Hide my member number",
+      backupFail: "Your membership was made, but its backup could not be stored yet. Do not close this page: tap \"Store the backup again\". Without the backup, the membership cannot be restored if this browser loses it.",
+      backupRetry: "Store the backup again",
+      backupGone: "The backup of this membership was not stored. It cannot be restored if this browser loses it; tell the coordinator.",
+      orphan: "This passport is enrolled, but its backup was never stored, so it cannot be restored. Contact the coordinator.",
       askPw: "This passport is already enrolled. Enter its password to restore the membership.", restore: "Restore", badPw: "Wrong password.",
       sameName: "Someone with the same name, birth date, sex and nationality is already a member. If that is not you, tell the group's coordinator.",
       onAndroid: "This passport is enrolled with the Android app. Open the membership there once with the latest version; after that it can be restored here too.",
       noBackup: "This passport is enrolled, but no backup is kept, so the membership cannot be restored.",
       here: "Your membership on this browser", unlock: "Open", forget: "Remove from this browser",
-      forgetSure: "Remove the membership from this browser? It can be restored with your passport and password.", error: "Something went wrong: ",
+      forgetSure: "Remove the membership from this browser? It can be restored with your passport and password. A registration on the public ledger that was already sent stays.", error: "Something went wrong: ",
       regWait: (n) => "Registration on the public ledger: in about " + n + " min, while this page is open.", regBusy: "Registering on the public ledger (making the proof in this browser, then up to a minute)…",
       regDone: "Registered on the public ledger.", regTime: (s) => " The proof took " + s + " s.", regLater: "Registration will be tried again in two minutes", regFail: "Registration failed; it will be tried again in two minutes",
       polls: "Polls", back: "Back",
@@ -82,13 +87,18 @@
       number: "شماره‌ی عضویت شما", numberNote: "آن را محرمانه نگه دارید. روی هر گوشی همین است.",
       card: "انسان تأییدشده", nat: "ملیت", age: "سن", joined: "پیوستن",
       waveOf: (n) => "هزار نفرِ " + (["اول", "دوم", "سوم", "چهارم", "پنجم", "ششم", "هفتم", "هشتم", "نهم", "دهم"][n - 1] || n + "‌ام"), band: (a, b) => a + " تا " + b,
-      cardNote: "این کارت را فقط خودتان، همین‌جا، می‌بینید. تصویرش را همراه شماره‌ی عضویت برای کسی نفرستید.",
+      cardNote: "این کارت را فقط خودتان، همین‌جا، می‌بینید. لطفاً از این صفحه اسکرین‌شات نگیرید.",
+      showNumber: "نمایش شماره‌ی عضویت", hideNumber: "پنهان کردن شماره‌ی عضویت",
+      backupFail: "عضویت شما ساخته شد، ولی نسخه‌ی پشتیبانش هنوز ذخیره نشده است. این صفحه را نبندید و «ذخیره‌ی دوباره‌ی پشتیبان» را بزنید. بدون پشتیبان، اگر این مرورگر عضویت را پاک کند، بازیابی نمی‌شود.",
+      backupRetry: "ذخیره‌ی دوباره‌ی پشتیبان",
+      backupGone: "نسخه‌ی پشتیبان این عضویت ذخیره نشده است. اگر این مرورگر آن را پاک کند، بازیابی نمی‌شود؛ به هماهنگ‌کننده خبر دهید.",
+      orphan: "این پاسپورت عضو شده، ولی نسخه‌ی پشتیبانش هیچ‌وقت ذخیره نشده، پس بازیابی نمی‌شود. با هماهنگ‌کننده تماس بگیرید.",
       askPw: "این پاسپورت قبلاً عضو شده است. رمزش را وارد کنید تا عضویت بازیابی شود.", restore: "بازیابی", badPw: "رمز اشتباه است.",
       sameName: "فردی با همین نام، تاریخ تولد، جنسیت و ملیت پیش‌تر عضو شده است. اگر آن فرد شما نیستید، به هماهنگ‌کننده‌ی گروه خبر دهید.",
       onAndroid: "این پاسپورت با برنامه‌ی اندروید عضو شده است. یک بار عضویت را در آخرین نسخه‌ی آن برنامه باز کنید؛ بعد از آن همین‌جا هم بازیابی می‌شود.",
       noBackup: "این پاسپورت عضو شده، ولی نسخه‌ی پشتیبانی از آن نیست، پس عضویت بازیابی نمی‌شود.",
       here: "عضویت شما در این مرورگر", unlock: "باز کردن", forget: "حذف از این مرورگر",
-      forgetSure: "عضویت از این مرورگر حذف شود؟ با پاسپورت و رمز بازیابی می‌شود.", error: "خطایی پیش آمد: ",
+      forgetSure: "عضویت از این مرورگر حذف شود؟ با پاسپورت و رمز بازیابی می‌شود. ثبتی که روی دفتر کل عمومی فرستاده شده باشد، می‌ماند.", error: "خطایی پیش آمد: ",
       regWait: (n) => "ثبت روی دفتر کل عمومی: حدود " + n + " دقیقه‌ی دیگر، تا وقتی این صفحه باز است.", regBusy: "در حال ثبت روی دفتر کل عمومی (ساختن اثبات در همین مرورگر، سپس تا یک دقیقه)…",
       regDone: "روی دفتر کل عمومی ثبت شد.", regTime: (s) => " ساختن اثبات " + s + " ثانیه طول کشید.", regLater: "ثبت دو دقیقه‌ی دیگر دوباره امتحان می‌شود", regFail: "ثبت ناموفق بود؛ دو دقیقه‌ی دیگر دوباره امتحان می‌شود",
       polls: "نظرسنجی‌ها", back: "بازگشت",
@@ -202,12 +212,15 @@
     $("c-age-l").textContent = t("age"); $("c-age").textContent = t("band", lo, lo + 9);
     $("c-wave-l").textContent = t("joined"); $("c-wave").textContent = t("waveOf", Number(m.wave || 1));
     $("c-note").textContent = t("cardNote");
+    // the member number is shown only on request, and hidden again on leaving (review of v0.22, M4)
     $("n-label").textContent = t("number"); $("n-value").textContent = m.number || ""; $("n-note").textContent = t("numberNote");
+    $("n-box").hidden = true; $("n-show").textContent = t("showNumber");
+    $("n-show").onclick = () => { const h = !$("n-box").hidden; $("n-box").hidden = h; $("n-show").textContent = t(h ? "showNumber" : "hideNumber"); };
   }
   // The open membership and its password, kept in memory while the page is open, so that the
   // registration's result can be saved into this browser's encrypted copy.
   let open_ = null;
-  function finish(m, text, pw) { show("s-done"); $("done-text").textContent = text; card(m); say(""); open_ = { m, pw }; registerWhenDue(); }
+  function finish(m, text, pw) { $("n-box").hidden = true; $("n-show").textContent = t("showNumber"); show("s-done"); $("done-text").textContent = text; card(m); say(""); open_ = { m, pw }; registerWhenDue(); }
 
   // The passport first, then the password (the founder's test of 3 December 2026): the
   // password is asked once ZKPassport has finished and before anything is sent to the service,
@@ -244,7 +257,6 @@
       r.onGeneratingProof(() => { proving(); stop(); tick = setInterval(proving, 30000); });
       r.onReject(() => { stop(); say(t("rejected"), "no"); $("go").disabled = false; });
       r.onError((e) => { if (got) return; stop(); say(t("error") + e, "no"); $("go").disabled = false; });
-      r.onResult(() => { });
       r.onSuccess(async (res) => {
         if (got) return true;
         got = true; stop();
@@ -278,14 +290,46 @@
         registerAfter: Date.now() + 60000 + Math.floor(Math.random() * 9 * 60000),
         wave: j.wave || 1, path: "zkp",
       };
-      const plain = JSON.stringify(saved);
-      // the backup first (#59), as its second lock (Decision #85), then this browser's copy
-      await api("POST", "/backup", { session, backup2: await seal(plain, pw, be32(j.backupSeed)) });
-      await keep(plain, pw);
-      return finish(saved, t("done"), pw);
+      // This browser's copy first, so that nothing is lost if the backup fails; then the backup
+      // (#59) as its second lock (Decision #85), checked and retried while the session lives
+      // (review of v0.22, H1). Registration is scheduled only once the backup is stored; a membership
+      // reopened later without one is registered, with a warning.
+      saved.backupStored = false;
+      await keep(JSON.stringify(saved), pw);
+      const sealed = await seal(JSON.stringify({ ...saved, backupStored: true }), pw, be32(j.backupSeed));
+      const store = async () => {
+        for (let i = 0; i < 3; i++) {
+          const b = await api("POST", "/backup", { session, backup2: sealed }).catch(() => ({ status: 0, body: {} }));
+          if (b.status === 200 || (b.status === 409 && /already kept/.test(b.body.error || ""))) return true;
+          if (b.status === 410) return null;   // the session expired: a retry cannot succeed (fixes review, N2)
+          await new Promise((ok) => setTimeout(ok, 3000));
+        }
+        return false;
+      };
+      const stored = async () => { saved.backupStored = true; await keep(JSON.stringify(saved), pw); finish(saved, t("done"), pw); };
+      const r0 = await store();
+      if (r0) return stored();
+      // the session expired: the membership stays in this browser, without a backup (fixes review, N2)
+      const expired = () => { $("next").hidden = true; finish(saved, t("done"), pw); };
+      if (r0 === null) return expired();
+      say(t("backupFail"), "no");
+      // a button of its own, so that a language switch does not turn it back into "Continue" (fixes review, N5)
+      $("next").hidden = true; $("pw").disabled = true; $("pw2").disabled = true;
+      $("bretry").hidden = false; $("bretry").textContent = t("backupRetry");
+      $("bretry").onclick = async () => {
+        $("bretry").disabled = true; say(t("checking"));
+        try {
+          const r = await store();
+          if (r) { $("bretry").hidden = true; return stored(); }
+          if (r === null) { $("bretry").hidden = true; return expired(); }
+          say(t("backupFail"), "no");
+        } catch (e) { say(t("error") + (e.message || e), "no"); }
+        finally { $("bretry").disabled = false; }
+      };
+      return;
     }
     if (e.status === 409 && j.alreadyEnrolled) {
-      if (!j.backup2) return say(t("noBackup"), "no");
+      if (!j.backup2) return say(t(j.orphan ? "orphan" : "noBackup"), "no");
       // the password was just typed: try it first, then ask
       const plain = await open(j.backup2, pw, be32(j.backupSeed));
       if (plain) { await keep(plain, pw); return finish(JSON.parse(plain), t("restored"), pw); }
@@ -353,7 +397,7 @@
       keySiblings: keySet.siblings.map(s), keyPathIndex: keySet.pathIndex.map(s) } };
   }
   class NotReady extends Error { }
-  async function register(m) {
+  async function register(m, cancelled = () => false) {
     const registry = (await address(POLLS, SEL.identity)).toLowerCase();
     const st = await (await fetch(RELAY + "/")).json();
     if (!st.registry) throw new NotReady("the relay accepts no registrations");
@@ -370,6 +414,7 @@
     const ms = Date.now() - t0;
     const b = proof.pi_b;   // the verifier contract takes G2 coordinates in the other order
     const body = { leaf: ri.leaf, cn: ri.cn, a: proof.pi_a.slice(0, 2), b: [[b[0][1], b[0][0]], [b[1][1], b[1][0]]], c: proof.pi_c.slice(0, 2) };
+    if (cancelled()) throw new Error("cancelled: the membership was removed from this browser");
     const r = await fetch(RELAY + "/register", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
     const j = await r.json().catch(() => ({}));
     if (r.status !== 200 && !j.alreadyRegistered) throw new Error(j.error || "the relay answered " + r.status);
@@ -379,23 +424,27 @@
     if (index === null) throw new Error("the registration is not on the public ledger yet");
     return { leaf: ri.leaf, day: new Date().toISOString().slice(0, 10), registry, tx: j.tx || "", index: String(index), ms };
   }
-  let regTimer = null, regBusy = false;
+  let regTimer = null, regBusy = false, regEpoch = 0;   // regEpoch: a removal cancels a registration in flight (review of v0.22, M2)
   function registerWhenDue() {
     if (regTimer) clearTimeout(regTimer);
     const o = open_; if (!o) return;
     const m = o.m;
     if (m.registered) { $("pollsBtn").hidden = false; return $("reg").textContent = t("regDone"); }
+    if (m.backupStored === false && !m._warned) { m._warned = true; say(t("backupGone"), "no"); }
     const wait = Number(m.registerAfter || 0) - Date.now();
     if (wait > 0) { $("reg").textContent = t("regWait", Math.ceil(wait / 60000)); regTimer = setTimeout(registerWhenDue, Math.min(wait, 60000)); return; }
     if (regBusy) return;
     regBusy = true; $("reg").textContent = t("regBusy");
-    register(m).then(async (rec) => {
+    const epoch = regEpoch;
+    register(m, () => epoch !== regEpoch).then(async (rec) => {
+      if (epoch !== regEpoch) return;
       const ms = rec.ms; delete rec.ms;
       m.registered = rec;
       await keep(JSON.stringify(m), o.pw);
       $("reg").textContent = t("regDone") + t("regTime", (ms / 1000).toFixed(1)); $("pollsBtn").hidden = false;
     }).catch((e) => {
       $("reg").textContent = (e instanceof NotReady ? t("regLater") : t("regFail")) + " (" + (e.message || e) + ")";
+      if (epoch !== regEpoch) return;
       regTimer = setTimeout(registerWhenDue, 120000);
     }).finally(() => { regBusy = false; });
   }
@@ -642,7 +691,7 @@
   async function showFull() {
     show("s-full"); const box = $("fullText"); box.innerHTML = ""; say(t("making"));
     try {
-      const blocks = await (await fetch("consent-v0.8-" + (lang === "fa" ? "fa" : "en") + ".json?v=232")).json();
+      const blocks = await (await fetch("consent-v0.8-" + (lang === "fa" ? "fa" : "en") + ".json?v=233")).json();
       box.dir = lang === "fa" ? "rtl" : "ltr";
       for (const b of blocks) {
         let e;
@@ -680,11 +729,17 @@
     $("fullBack").onclick = () => { show("s-start"); say(""); };
     $("agree").onchange = () => { $("go").disabled = !$("agree").checked; };
     $("go").disabled = true;
-    $("pollsBtn").onclick = () => showPolls(null, true);
+    $("pollsBtn").onclick = () => { $("n-box").hidden = true; $("n-show").textContent = t("showNumber"); showPolls(null, true); };   // fixes review, N3
     $("pback").onclick = () => { if (curCat) showPolls(null, false); else if (open_) { show("s-done"); say(""); } };
     $("pback2").onclick = () => showPolls(curCat, true);   // again after answering, so that the groups are current
     $("psend").onclick = cast;
-    $("forget").onclick = () => { if (confirm(t("forgetSure"))) { localStorage.removeItem(STORE); show("s-start"); } };
+    $("forget").onclick = () => {
+      if (!confirm(t("forgetSure"))) return;
+      // stop a registration that is waiting or running, and drop the open membership (review of v0.22, M2)
+      regEpoch++; if (regTimer) clearTimeout(regTimer); regTimer = null;
+      open_ = null; for (const id of ["pw", "pw2", "rpw", "hpw"]) if ($(id)) $(id).value = "";
+      localStorage.removeItem(STORE); $("n-box").hidden = true; show("s-start");
+    };
     show(localStorage.getItem(STORE) ? "s-here" : "s-start");
   });
   // for tests

@@ -37,7 +37,7 @@ class EnrolService(private val base: String = BASE) {
     fun path(leaf: String) = call("GET", "/path?leaf=$leaf")
     // Decision #83: three blinded points (person, document and name key)
     /** This app's versionCode (as in build.gradle.kts), sent so that the service can refuse older apps (MIN_APP, Decision #91). */
-    val APP_VERSION = 35
+    val APP_VERSION = 36
     fun evaluate(session: String, pB: Any, dB: Any, nB: Any) = call("POST", "/evaluate", JSONObject().put("session", session).put("pB", pB).put("dB", dB).put("nB", nB).put("app", APP_VERSION))
     /** On the relay (Decision #61): a registration on the identity registry. */
     fun register(body: JSONObject) = call("POST", "/register", body)

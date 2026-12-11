@@ -16,7 +16,11 @@ function disclosed(result, f) {
   return v instanceof Date ? v.toISOString().slice(0, 10) : String(v);
 }
 const day = (s) => String(s).slice(0, 10);
-export const reason = (e) => String(e?.message || e || "unknown").split("\n")[0].replace(/(0x)?[0-9a-fA-F]{6,}|\d{4,}/g, "#").replace(/[^\w .,:;()\/'#-]/g, "").slice(0, 160);
+// Masks long numbers and hex, MRZ-style text (with "<"), and runs of 3 or more capital letters,
+// which could be a name or a country code (review of v0.22, L1).
+export const reason = (e) => String(e?.message || e || "unknown").split("\n")[0]
+  .replace(/\S*<\S*/g, "#").replace(/(0x)?[0-9a-fA-F]{6,}|\d{4,}|\b[A-Z]{3,}\b/g, "#")
+  .replace(/[^\w .,:;()\/'#-]/g, "").slice(0, 160);
 
 // body: { proofs, result, customData } as forwarded by the enrolment service.
 // deps.zk: a ZKPassport instance for the service's domain; deps.scope; deps.now (ms);

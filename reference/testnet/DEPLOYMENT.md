@@ -302,4 +302,4 @@ Prepared by `plan13.js` (`web/plan13.json`): eight `createPoll` calls on `0x5E92
 | 7 | social | For a trip abroad, which country would you most like to visit? | 10 |
 | 8 | regional | In ten years, will the country you live in be a better or worse place to live? | 4 |
 
-The texts are in `../relay/src/pilot-polls.json`. After the steps, the relay's `POLL_IDS` becomes `1,2,3,4,5,6,7,8` (`wrangler.toml`). The synthetic trustee shares are kept privately, with those of earlier polls. Results are prepared with `publish.js` (`tally: "slots10"`).
+Poll 8 was questioned by the independent review of v0.22 (Decision #57: harmless questions); the founder kept it as written (7 December 2026). The texts are in `../relay/src/pilot-polls.json`. After the steps, the relay's `POLL_IDS` becomes `1,2,3,4,5,6,7,8` (`wrangler.toml`). The synthetic trustee shares are kept privately, with those of earlier polls. Results are prepared with `publish.js` (`tally: "slots10"`).

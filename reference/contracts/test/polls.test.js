@@ -456,6 +456,11 @@ test("polls of 7 and of 2 options: ballots in every used slot, none outside", as
     if (i === 1) gas.voteTypical7 = g;
   }
   await assert.rejects(makeBallot(voters[4], 7, poll7, v), /choice out of range/);
+  // a ten-option poll: a first ballot and a changed answer (review of v0.22, H2: the relay's gas cap)
+  const poll10 = poll7 + 1n;
+  gas.vote10First = await used(send(await makeBallot(voters[0], 9, poll10, v), poll10));
+  await used(send(await makeBallot(voters[1], 2, poll10, v), poll10));
+  gas.vote10Revote = await used(send(await makeBallot(voters[1], 8, poll10, v), poll10));
   for (let i = 0; i < 3; i++) {
     const g = await used(send(await makeBallot(voters[i], i % 2, poll2, v), poll2));
     if (i === 1) gas.voteTypical2 = g;

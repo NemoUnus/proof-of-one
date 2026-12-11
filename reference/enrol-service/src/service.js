@@ -313,10 +313,19 @@ async function zkpEnrol(env, deps, body, now) {
   if (!isField(body?.cm) || body.cm === "0") refuse(400, "commitment expected");
   if (!Array.isArray(body.proofs) || body.result === null || typeof body.result !== "object") refuse(400, "proofs and result expected");
   // one attempt per session, claimed before the proofs are checked
-  const claim = await env.DB.prepare("UPDATE sessions SET state = 2 WHERE id = ?1 AND state = 0").bind(s.id).run();
+  // state 0 → 2; a session put back once after a check that could not be made is state 3 → 2
+  const claim = await env.DB.prepare("UPDATE sessions SET state = 2 WHERE id = ?1 AND state IN (0, 3)").bind(s.id).run();
   if (claim.meta.changes !== 1) refuse(409, "this session has already been used; start again");
   const customData = await zkpBinding(body.cm, s.challenge);
-  const checked = await askVerifier(env, deps, { proofs: body.proofs, result: body.result, customData });
+  let checked;
+  try { checked = await askVerifier(env, deps, { proofs: body.proofs, result: body.result, customData }); }
+  catch (e) {
+    // The check could not be made (502): nothing was learned or stored, so the session may be
+    // tried again with the same proofs, which are bound to this session (review of v0.22, M1).
+    // Only once per session, so that a failing verifier cannot turn one session into many calls (fixes review, N1).
+    if (e instanceof Refusal && e.status === 502 && s.state === 0) await env.DB.prepare("UPDATE sessions SET state = 3 WHERE id = ?1 AND state = 2 AND fp IS NULL").bind(s.id).run();
+    throw e;
+  }
   const f = mrzValues(checked.mrz, new Date(now).getUTCFullYear());
   const rule = rules(env).get(Number(f.issuer));
   if (!rule) refuse(403, "documents of this issuing state are not part of the pilot");
@@ -336,7 +345,8 @@ async function zkpEnrol(env, deps, body, now) {
     if (d && d.backup2) { await count(env.DB, "refused:known-document"); refuse(409, "this passport is already enrolled", { alreadyEnrolled: true, backup2: d.backup2, ...seeds }); }
     // An Android member from before Decision #85 has no second lock until it restores once on Android.
     if (d && d.fp !== null) refuse(409, "this passport is enrolled with the Android app; open it there once with the latest version, then it can be restored here too", { enrolledOnAndroid: true });
-    if (d) refuse(409, "this passport is already enrolled, without a backup", { alreadyEnrolled: true, backup2: null });
+    // A membership whose backup was never stored (review of v0.22, H1): the coordinator decides.
+    if (d) { await count(env.DB, "refused:no-backup"); refuse(409, "this passport is already enrolled, but its backup was never stored; contact the coordinator", { alreadyEnrolled: true, backup2: null, orphan: true }); }
     if (await env.DB.prepare("SELECT 1 AS ok FROM members WHERE fn = ?1").bind(fn.F).first()) {
       await count(env.DB, "refused:same-name");
       refuse(409, "a person with the same name, birth date, sex and nationality is already enrolled; if this is not you, contact the coordinator", { sameName: true });

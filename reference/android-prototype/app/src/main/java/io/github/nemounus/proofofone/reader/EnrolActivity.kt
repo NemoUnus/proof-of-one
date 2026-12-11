@@ -521,7 +521,7 @@ class EnrolActivity : Activity() {
         start?.let { Ui.enable(it, false) }
         busy(true)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        val log = mutableListOf("Proof of One pilot enrolment v0.22.1", "consent: summary v0.8 read and agreed",
+        val log = mutableListOf("Proof of One pilot enrolment v0.22.2", "consent: summary v0.8 read and agreed",
             "face check: passed on the phone (similarity %.1f, threshold %.2f, %d selfie%s); no face data sent".format(
                 java.util.Locale.ROOT, faceSim, FaceMatcher.THRESHOLD, faceTries, if (faceTries == 1) "" else "s"))
         fun step(s: String) = runOnUiThread { status?.let { Ui.say(it, s) } }
@@ -636,7 +636,8 @@ class EnrolActivity : Activity() {
                         runOnUiThread {
                             when {
                                 notKept != null -> done(notKept, false, null)
-                                plain != null -> done(t("already") + "\n\n" + restoredText(), true, number)
+                                // the number kept in the backup, the same on either path (Decision #85; review of v0.22, M3)
+                                plain != null -> done(t("already") + "\n\n" + restoredText(), true, JSONObject(plain).optString("number").ifEmpty { number })
                                 blob != null -> {
                                     pendingBackup = blob; pendingSeed = seed; pendingNumber = number ?: ""
                                     val why = if (tr is Profiles.RestoreTry.Wait) waitText(tr.seconds) else t("wrongPw") + " " + t("restoreAsk")
