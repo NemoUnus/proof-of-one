@@ -498,3 +498,140 @@ I did not run the contracts test. The gas figures are taken from the diff (`poll
 — Kautilya (AI agent, Proof of One)
 
 **After the second read** (same day, app v0.22.2): N1 a session is put back at most once (state 3; tested); N2 an expired session ends the retries and the membership stays in the browser without a backup, with the warning; N3 the number is hidden again on leaving the card; N4 the unlock password field is cleared on removal; N5 the backup retry has a button of its own, with error handling, and the password fields are locked; N7 the warning is shown once. N6 and N8 are recorded for after the wave, with H1's preferred fix.
+
+---
+
+## H1 completed (12 December 2026, while the wave waits for the ZKPassport fix)
+
+The rest of H1 is done now, not after the wave: the iPhone path is closed until ZKPassport's fix, so no volunteer is affected by the change.
+
+**Approach.** Making the row and the backup one request is not possible as such: the backup holds the credential, which the service only makes in `/zkp/enrol`. Instead, an enrolment whose backup was never stored can be **finished with the same secrets**:
+- **Service** (`enrol-service/src/service.js`): the member row keeps `cmh`, a SHA-256 hash of the commitment the credential was made for (new column; `scripts/migrate-h1.sql`). A later `/zkp/enrol` for the same passport, with **the same commitment**, on a row with no person key and no backup, gets a new credential and the seeds (`resumed: true`), and its session may store the backup. Another commitment is still refused (`orphan`), as before.
+- **Why this keeps one registration per passport:** the registration tag is `cn = Poseidon(3, ρ)`, and ρ is fixed by the commitment `cm = Poseidon(4, idc, salt, ρ)`. A second credential for the same commitment has the same `cn`, and the registry takes each `cn` once (`Registries.sol`, `credentialUsed`). This argument needs human review.
+- **Page** (`iphone/iphone.js`): the secrets are kept in this browser, under the password, **before** they are sent. If the answer is lost, reopening the membership offers to finish it with the same secrets (ZKPassport once more). A membership whose backup was not stored shows "Finish storing the backup", which does the same. A refusal of a new enrolment keeps nothing. The password screen is reset for each attempt (found by the test: Continue stayed hidden after a failed backup).
+- **What is still left to the coordinator:** a row from before the migration (no `cmh`), and a membership whose backup was never stored **and** whose browser copy is also gone.
+
+**Tests.** `enrol-service`: 25/25, with a new test (same commitment finishes, another is refused, a stored backup restores as before, an old row and an Android row are never finished this way). The page in Chromium with stood-in services (`itest/h1.js`, not in the repository): 13/13 checks for a lost answer, a backup failed until the session expired, and a refusal; the earlier enrolment-and-vote flow still passes.
+
+**Deployment.** Before the new service version: a Time Travel bookmark, then `migrate-h1.sql` once. The page's script version is now `?v=234`.
+
+N6 and N8 stay recorded for after the wave.
+
+### Red-team review: "H1 completed" (uncommitted change in w19, page ?v=234)
+
+**Verdict:** The one-person argument holds (cn is fixed by cm). The resume branch cannot produce two registered identities for one passport under the current code. But the page can still lose the very secrets H1 protects (another tab, a different passport during a finish), and the service lets one commitment be used on a second passport. Fix M1 and M2 before the iPhone path reopens. The rest can wait.
+
+Tests run: `enrol-service` 25/25 pass; `node --check iphone.js` OK; `itest/h1.js` 13/13 pass (against w19 served on :8765).
+
+## Findings
+
+### M1 (Medium): a fresh attempt overwrites whatever membership this browser holds, and a refusal then deletes it
+- **Where:** `iphone.js` `afterProof`: `if (fresh) { … await keep(pending, pw) }`, then `if (fresh && 4xx) localStorage.removeItem(STORE)`.
+- **Why:** `keep()` overwrites `STORE` without looking at it first. `fresh` means "this tab has no `resume`", not "this browser has no membership". The one-tab UI hides Start when `STORE` exists, but a second tab does not: it was loaded while `STORE` was empty, or it reaches `s-start` through `readFull`/`fullBack`.
+- **Failure scenario:**
+  1. Tab 1 enrols Nemo Unus. The backup fails until the session expires, so `backupStored:false` and the row's `cmh = H(cm1)`.
+  2. Tab 2, still on `s-start`, is used to try again. It writes a pending record for cm2 over tab 1's membership.
+  3. `/zkp/enrol` answers 409 `orphan`. That is a 4xx on a fresh attempt, so `removeItem(STORE)` runs.
+  4. Both the credential and the cm1 secrets are now gone. That is exactly H1's lockout, and only the coordinator can fix it.
+  The same thing happens with a 409 `alreadyEnrolled`, but there the backup still lets the member restore.
+- **Fix:** before `keep(pending)`, read `STORE`. If it holds anything, refuse to start a new enrolment ("this browser already holds a membership; open it"), or keep the old value under a second key. Remove on refusal only if `STORE` still holds the exact blob this attempt wrote. Cheap extra: listen for the `storage` event and reload `s-here`.
+
+### M2 (Medium): one commitment can be enrolled on a second passport; the `had` branch then stores one person's membership as another passport's backup
+- **Where:** `service.js` `zkpEnrol`. The normal INSERT path does not check whether `cmh` already exists on another row. `iphone.js`: `const had = resume && resume.m.credential ? resume.m : null`, used without checking `j.resumed`.
+- **Why:** before this change, every attempt used a new cm. Now the page reuses cm on purpose, and nothing ties the resume to the passport it was made for. If a different passport is scanned during "Finish" (a helper enrolling family members on one iPhone, or the wrong passport by mistake), the service finds no row for fd2. It inserts a new row with the same `cmh` and returns `200` without `resumed`.
+- **Failure scenarios:**
+  - **(a) `had` case:** the page throws away the new credential, keeps person 1's membership, and seals it with fd2's `backupSeed`. It stores that as **passport 2's backup**. Passport 2 is used up: any later attempt "restores" person 1's card, with person 1's attributes. Person 1's own row stays an orphan.
+  - **(b) Pending case:** passport 2 gets the credential for cn1. Person 1's row is orphaned for good.
+  - Neither case makes a second identity, since there is still one cn. Both silently bind identities to the wrong people and lock someone out.
+- **Fix:**
+  - Service: refuse a new INSERT whose `cmh` matches any existing row. Use a partial UNIQUE index on `cmh`, or a `SELECT 1 … WHERE cmh = ?`.
+  - Page: when `resume` is set, accept a 200 only if `j.resumed === true` (or there was no row: pending without credential). For `had`, also require `j.attrs` to equal `had.attrs`. Otherwise show an error and keep the record.
+
+### L1 (Low): `cmh` is kept for ever, and the consent text does not mention it
+- **Where:** `schema.sql`, `/backup`, `docs/pilot/consent-v0.8.md` §10. The schema header still says "per member only the three keyed fingerprints…".
+- **Why / privacy:**
+  - cm = Poseidon(4, idc, salt, ρ) carries about 254 bits of entropy. A domain prefix without a per-row salt is enough: nothing public is linkable, because `cn`/`leaf` on chain cannot be tied to cm, and `custom_data` is a hash with the challenge.
+  - What `cmh` does add is a new link for someone who seizes D1 and also has a member's browser copy and password, or any log that recorded `body.cm`. They can match the secrets to the row (`fd`, `fn`, `issuer`, `created`). Without `cmh`, the same link needs the service's OPRF key (through `numberSeed`).
+  - `cmh` is needed only while `backup2 IS NULL`.
+- **Fix:** in `/backup`, set `cmh = NULL` in the same UPDATE that stores `backup2`. Optionally, use HMAC with a service secret instead of bare SHA-256. Add a row to consent §10 and update the schema header comment.
+
+### L2 (Low): a future re-issue (Decision #62) or a coordinator repair must clear `cmh`, or an old pending record mints a valid credential that has not been revoked
+- **Where:** the resume branch checks only `fp IS NULL AND backup2 IS NULL AND cmh = H(cm)`. It signs with `generation "0"` and `notBefore 0`.
+- **Why:** today the service has no re-issue, so this is latent. The orphan case is left to the coordinator. Suppose the coordinator repairs an orphan by issuing a credential for a **new** cm' (new ρ, so a new cn') and leaves `cmh`/`backup2` as they are. An old browser still holding the cm1 pending record can then resume. It gets a fresh rn, not on the revocation list, with notBefore 0, for cn1. If the lost credential was never registered, cn1 is still free, so cn1 and cn' both register. **That is two identities for one passport.**
+- **Fix:** write it into the runbook and as a code comment: any operator action on an orphan row sets `cmh = NULL` (or deletes the row only after `cmh` is cleared). Any future re-issue path must do the same in the same statement.
+
+### L3 (Low): concurrent finishes with the same cm can leave a backup that holds a credential which can never register
+- **Where:** resume branch plus `/backup` (where `already kept` counts as success, `iphone.js` `store`).
+- **Why:** two tabs or sessions with the same pending record each get a credential (different rn, same cn). The first `/backup` wins. The second page treats `409 already kept` as stored. Whichever credential registers first takes cn. If that is not the one in the backup, the backup is dead: restoring it loops on "not on the public ledger yet", because the leaf is not found.
+- **Fix:** after a 409 `already kept` following a resume, do not set `backupStored = true`. Instead fetch the stored `backup2` (a known-passport attempt) and adopt it. Or, simpler: in the resume branch, refuse when the session-to-row binding is already held by another live session (for example, a `resumeSession` column).
+
+### L4 (Low): password change during a finish can leave `STORE` under the old password
+- **Where:** `registerWhenDue` keeps with `open_.pw`. `finish()` updates `open_` only at the end of `afterProof`, and the `expired()` branch calls `finish` without `keep`.
+- **Failure scenario:**
+  1. In the `had` case, `keep(saved, newpw)` runs.
+  2. A registration that was already running then finishes during `store()` and does `keep(m, oldpw)`.
+  3. `store()` returns `false` or `null`, so `stored()` never re-keeps. The member believes the new password is current, but `STORE` opens only with the old one.
+- **Fix:** set `open_.pw = pw` (and `open_.m = saved`) right after `keep(saved, pw)` in `afterProof`. Or serialise the keeps with one in-memory "current password".
+
+### L5 (Low): `had` keeps the old credential even when the old one is not registered and the new one is better
+- **Where:** `const had = …`.
+- **Why:** if `EPOCH` changed between enrolment and finish and the old key left the key set, the old credential can never register. The new one, which is discarded, could.
+- **Fix:** keep `had.credential` only if `had.registered`. Otherwise take `j.credential` (same cn) and keep the other fields of `had`.
+
+### I1 (Info): small UI gaps
+- After `bfinish`, there is no way back to `s-done`, and registration is paused until reload.
+- After a lost answer, a second Continue gets "session already used; start again". Start needs a reload, then unlock.
+- After a 409 `alreadyEnrolled` restore, `resume` is not cleared.
+- None of these loses data.
+
+## Tests miss
+- M1: a second tab, or an existing `STORE`, at a fresh attempt.
+- M2: a resume with a different passport (another fd). There is also no service test that two rows can never share a `cmh`.
+- Two concurrent resumes, then `/backup` and registration.
+- A resume across an `EPOCH` change.
+- A service test that the resumed `msg` signs the same cm, and a page test that `cn` is unchanged.
+- The registration-completes-during-finish race and its effect on the password.
+- The test for the migration not having been applied: confirmed by reading only. The first `SELECT … cmh` fails with a 500 before any INSERT, which is fail-closed.
+
+## Checked and fine
+- **cn fixed by cm:**
+  - `registration.circom` recomputes cm = Poseidon(4, idc, salt, ρ) and cn = Poseidon(3, ρ).
+  - The enclave signature covers msg ∋ cm.
+  - So any credential for the same cm can only register the same cn (Poseidon collision resistance).
+  - `Registries.register` refuses a used cn (`credentialUsed`).
+  - Unregistered extra credentials (new rn, new leaf) cannot vote: the ballot needs the leaf in the registry.
+- **The resume branch:**
+  - It is reached only after a fresh session claim (state 0/3 → 2), a verified ZKPassport proof bound to cm and the challenge, and the issuer/path rule.
+  - It requires `fp IS NULL` (so Android rows are excluded) and `backup2` empty.
+  - It requires a non-null `cmh` (so rows from before the migration are excluded).
+  - It needs an exact string match on `cm`. A non-canonical encoding only fails closed, as an orphan.
+- **Attributes:** they come from the new proof. The same passport gives the same values, and a renewed passport has another `fd`.
+- **Race with the original request:** a resume that runs while the original INSERT is still in flight ends with one row, because of the UNIQUE `fd`.
+- **Abuse of `cmh`:** a resume is no extra-credential oracle for anyone without the passport, the face and cm.
+- **Page:**
+  - The pending record is encrypted like a membership (Argon2id + AES-GCM).
+  - A second Continue after a lost answer is not `fresh`, so it never removes the secrets.
+  - A resume refused as orphan keeps them.
+  - The password screen is reset for each attempt.
+  - `forget` clears `resume`.
+
+## Not checked
+- The ZKPassport side.
+- D1's behaviour under real concurrency, and Workers logging of request bodies (relevant to L1).
+- The Android code paths.
+- The relay's `alreadyRegistered` semantics.
+- The test stand-ins' fidelity beyond reading `h1.js`.
+- Any coordinator runbook for orphan rows: none found in the repository.
+
+This is an AI agent's static review with limited test runs, not a human audit. The argument that cn is fixed by cm still needs human review.
+
+— Kautilya (AI agent, Proof of One)
+
+**After this review** (same day; page `?v=235`):
+- **M1:** the page does not start a new membership while this browser holds one (another tab included), and a refusal removes only the record that attempt wrote, if nothing replaced it.
+- **M2:** one row per commitment (a unique index on `cmh`; the same commitment with another passport gets `otherPassport`); the page takes a finish only when the answer says `resumed` and, for a membership that has a credential, the attributes match.
+- **L1:** `cmh` is cleared once the second lock is kept. The consent text (§10) is to name it in its next revision.
+- **L2:** `migrate-h1.sql` states that a hand repair of a row must clear `cmh` in the same step.
+- L3, L4, L5 and I1 are recorded for after the wave.
+- Tests: `enrol-service` 25/25 (another passport with the same commitment refused; hash cleared after the backup); the page 17/17 checks (two more cases: a membership already in the browser, and a finish with another passport or other attributes).
+

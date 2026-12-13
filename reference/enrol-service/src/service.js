@@ -266,6 +266,14 @@ async function enrol(env, deps, body, now) {
 // What ZKPassport's proofs are bound to: the member's commitment and the session's challenge,
 // so that a proof cannot be replayed for another member or session (§4.1, step 3). The page
 // computes the same value and passes it to ZKPassport as `custom_data`.
+// The hash of an iPhone member's commitment, kept in its row so that an enrolment whose backup
+// was never stored can be finished with the same commitment (review of v0.22, H1). The commitment
+// hides the identity (cm = Poseidon(4, idc, salt, ρ)) and is never published.
+export async function commitmentHash(cm) {
+  const d = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(`PoO-zkp-cm-v1:${cm}`));
+  return [...new Uint8Array(d)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
 export async function zkpBinding(cm, challenge) {
   const d = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(`PoO-zkp-bind-v1:${cm}:${challenge}`));
   return [...new Uint8Array(d)].map((b) => b.toString(16).padStart(2, "0")).join("");
@@ -345,31 +353,51 @@ async function zkpEnrol(env, deps, body, now) {
     if (d && d.backup2) { await count(env.DB, "refused:known-document"); refuse(409, "this passport is already enrolled", { alreadyEnrolled: true, backup2: d.backup2, ...seeds }); }
     // An Android member from before Decision #85 has no second lock until it restores once on Android.
     if (d && d.fp !== null) refuse(409, "this passport is enrolled with the Android app; open it there once with the latest version, then it can be restored here too", { enrolledOnAndroid: true });
-    // A membership whose backup was never stored (review of v0.22, H1): the coordinator decides.
+    // A membership whose backup was never stored, asked with another commitment (review of v0.22,
+    // H1): this page no longer has the secrets it was made with, so the coordinator decides.
     if (d) { await count(env.DB, "refused:no-backup"); refuse(409, "this passport is already enrolled, but its backup was never stored; contact the coordinator", { alreadyEnrolled: true, backup2: null, orphan: true }); }
     if (await env.DB.prepare("SELECT 1 AS ok FROM members WHERE fn = ?1").bind(fn.F).first()) {
       await count(env.DB, "refused:same-name");
       refuse(409, "a person with the same name, birth date, sex and nationality is already enrolled; if this is not you, contact the coordinator", { sameName: true });
     }
   };
-  await known();
-  const cred = core.call("sign", { secrets: sec, fp: fd.F, attrs: [f.birthDay, f.sexCode, f.natCode, f.expMonth, 0n, 0n, 0n, 0n, 0n].map(String),
+  const sign = () => core.call("sign", { secrets: sec, fp: fd.F, attrs: [f.birthDay, f.sexCode, f.natCode, f.expMonth, 0n, 0n, 0n, 0n, 0n].map(String),
     cm: body.cm, epoch: String(env.EPOCH ?? "0"), generation: "0", rand: randomHex(64) });
+  const answer = async (cred, extra) => ({ credential: { rn: cred.rn, link: "0", epoch: String(env.EPOCH ?? "0"), A: cred.A, R8: cred.R8, S: cred.S }, msg: cred.msg,
+    attrs: [f.birthDay, f.sexCode, f.natCode, f.expMonth].map(String), ...seeds, wave: await enrolled(env), ...extra });
+  // Finishing an enrolment whose backup was never stored (review of v0.22, H1, completed after
+  // the wave's start was delayed). The row keeps a hash of the commitment it was made for. The
+  // same passport with the SAME commitment may finish: a new credential for the same commitment
+  // has the same ρ, hence the same registration tag cn = Poseidon(3, ρ), and the registry takes
+  // each cn once (Registries.sol, credentialUsed), so this cannot make a second identity. A
+  // different commitment is still refused (orphan), as before.
+  const cmh = await commitmentHash(body.cm);
+  const half = await env.DB.prepare("SELECT fp, backup2, cmh FROM members WHERE fd = ?1").bind(fd.F).first();
+  if (half && half.fp === null && !half.backup2 && half.cmh && half.cmh === cmh) {
+    const cred = sign();
+    await env.DB.prepare("UPDATE sessions SET fp = ?2 WHERE id = ?1").bind(s.id, fd.F).run();
+    await count(env.DB, "enrolments:zkp-finished");
+    return answer(cred, { resumed: true });
+  }
+  await known();
+  const cred = sign();
   let ins;
   try {
-    ins = await env.DB.prepare("INSERT INTO members (fp, fd, fn, issuer, path, created) SELECT NULL, ?1, ?2, ?3, ?4, ?5 " +
+    ins = await env.DB.prepare("INSERT INTO members (fp, fd, fn, issuer, path, created, cmh) SELECT NULL, ?1, ?2, ?3, ?4, ?5, ?6 " +
       "WHERE NOT EXISTS (SELECT 1 FROM members WHERE fn = ?2)")
-      .bind(fd.F, fn.F, Number(f.issuer), Number(rule.path), Math.floor(now / 1000)).run();
+      .bind(fd.F, fn.F, Number(f.issuer), Number(rule.path), Math.floor(now / 1000), cmh).run();
   } catch (e) {
     if (!String(e.message || e).includes("UNIQUE")) throw e;
     await known();
+    // the same commitment with another passport (H1 completed, review M2): one commitment, one row
+    if (await env.DB.prepare("SELECT 1 AS ok FROM members WHERE cmh = ?1").bind(cmh).first())
+      refuse(409, "this membership was made with another passport; finish it with that passport", { otherPassport: true });
     refuse(409, "this passport is already enrolled");
   }
   if (ins.meta.changes !== 1) { await known(); refuse(409, "this passport could not be enrolled; start again"); }
   await env.DB.prepare("UPDATE sessions SET fp = ?2 WHERE id = ?1").bind(s.id, fd.F).run();
   await count(env.DB, "enrolments:zkp");
-  return { credential: { rn: cred.rn, link: "0", epoch: String(env.EPOCH ?? "0"), A: cred.A, R8: cred.R8, S: cred.S }, msg: cred.msg,
-    attrs: [f.birthDay, f.sexCode, f.natCode, f.expMonth].map(String), ...seeds, wave: await enrolled(env) };
+  return answer(cred, {});
 }
 
 // Decision #59: right after enrolment, in the same session, the phone stores the member's
@@ -386,7 +414,9 @@ async function backup(env, deps, body, now) {
   if (body.backup !== undefined && m.fp === null) refuse(400, "the first lock needs the person key (Android)");
   const stored = [];
   for (const [col, b] of locks) {
-    const r = await env.DB.prepare(`UPDATE members SET ${col} = ?2 WHERE (fp = ?1 OR (fp IS NULL AND fd = ?1)) AND ${col} IS NULL`).bind(s.fp, b).run();
+    // once the second lock is kept, the commitment's hash is no longer needed (H1 completed, review L1)
+    const clear = col === "backup2" ? ", cmh = NULL" : "";
+    const r = await env.DB.prepare(`UPDATE members SET ${col} = ?2${clear} WHERE (fp = ?1 OR (fp IS NULL AND fd = ?1)) AND ${col} IS NULL`).bind(s.fp, b).run();
     if (r.meta.changes === 1) stored.push(col);
   }
   if (stored.length === 0) refuse(409, "a backup is already kept for this member");

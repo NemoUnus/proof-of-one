@@ -426,7 +426,10 @@ object Ui {
     /** The tools and language menu behind "⋮". */
     fun menu(a: Activity, items: List<Pair<String, () -> Unit>>) {
         val names = items.map { it.first }.toTypedArray()
-        android.app.AlertDialog.Builder(a).setItems(names) { _, i -> items[i].second() }.create().apply {
+        // the installed version, so that a volunteer can tell whether it is the latest
+        val version = try { a.packageManager.getPackageInfo(a.packageName, 0).versionName } catch (e: Exception) { null }
+        android.app.AlertDialog.Builder(a).setTitle(if (version != null) "Proof of One $version" else null)
+            .setItems(names) { _, i -> items[i].second() }.create().apply {
             window?.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)   // its own window (review R8)
             show()
         }

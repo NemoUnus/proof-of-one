@@ -45,7 +45,11 @@
       showNumber: "Show my member number", hideNumber: "Hide my member number",
       backupFail: "Your membership was made, but its backup could not be stored yet. Do not close this page: tap \"Store the backup again\". Without the backup, the membership cannot be restored if this browser loses it.",
       backupRetry: "Store the backup again",
-      backupGone: "The backup of this membership was not stored. It cannot be restored if this browser loses it; tell the coordinator.",
+      backupGone: "The backup of this membership was not stored. It cannot be restored if this browser loses it. Tap \"Finish storing the backup\": it needs your passport in ZKPassport once more.",
+      finishBtn: "Finish storing the backup",
+      busyHere: "This browser already holds a membership. Open it first, or remove it from this browser, before starting a new one.",
+      otherPassport: "This membership was made with another passport. Use the same passport to finish it.",
+      finishPending: "Your enrolment was not finished on this browser. Tick the box and tap Start: ZKPassport will ask for your passport once more, and the same membership will be finished.",
       orphan: "This passport is enrolled, but its backup was never stored, so it cannot be restored. Contact the coordinator.",
       askPw: "This passport is already enrolled. Enter its password to restore the membership.", restore: "Restore", badPw: "Wrong password.",
       sameName: "Someone with the same name, birth date, sex and nationality is already a member. If that is not you, tell the group's coordinator.",
@@ -91,7 +95,11 @@
       showNumber: "نمایش شماره‌ی عضویت", hideNumber: "پنهان کردن شماره‌ی عضویت",
       backupFail: "عضویت شما ساخته شد، ولی نسخه‌ی پشتیبانش هنوز ذخیره نشده است. این صفحه را نبندید و «ذخیره‌ی دوباره‌ی پشتیبان» را بزنید. بدون پشتیبان، اگر این مرورگر عضویت را پاک کند، بازیابی نمی‌شود.",
       backupRetry: "ذخیره‌ی دوباره‌ی پشتیبان",
-      backupGone: "نسخه‌ی پشتیبان این عضویت ذخیره نشده است. اگر این مرورگر آن را پاک کند، بازیابی نمی‌شود؛ به هماهنگ‌کننده خبر دهید.",
+      backupGone: "نسخه‌ی پشتیبان این عضویت ذخیره نشده است. اگر این مرورگر آن را پاک کند، بازیابی نمی‌شود. دکمه‌ی «تکمیل ذخیره‌ی پشتیبان» را بزنید؛ لازم است پاسپورتتان را یک بار دیگر در زدکی‌پاسپورت بخوانید.",
+      finishBtn: "تکمیل ذخیره‌ی پشتیبان",
+      busyHere: "این مرورگر از قبل یک عضویت دارد. پیش از شروع عضویت تازه، اول آن را باز کنید یا از این مرورگر حذفش کنید.",
+      otherPassport: "این عضویت با پاسپورت دیگری ساخته شده است. برای تکمیل آن از همان پاسپورت استفاده کنید.",
+      finishPending: "عضویت شما در این مرورگر کامل نشده است. گزینه‌ی موافقت را علامت بزنید و «شروع» را بزنید؛ زدکی‌پاسپورت یک بار دیگر پاسپورتتان را می‌خواهد و همان عضویت کامل می‌شود.",
       orphan: "این پاسپورت عضو شده، ولی نسخه‌ی پشتیبانش هیچ‌وقت ذخیره نشده، پس بازیابی نمی‌شود. با هماهنگ‌کننده تماس بگیرید.",
       askPw: "این پاسپورت قبلاً عضو شده است. رمزش را وارد کنید تا عضویت بازیابی شود.", restore: "بازیابی", badPw: "رمز اشتباه است.",
       sameName: "فردی با همین نام، تاریخ تولد، جنسیت و ملیت پیش‌تر عضو شده است. اگر آن فرد شما نیستید، به هماهنگ‌کننده‌ی گروه خبر دهید.",
@@ -220,17 +228,32 @@
   // The open membership and its password, kept in memory while the page is open, so that the
   // registration's result can be saved into this browser's encrypted copy.
   let open_ = null;
-  function finish(m, text, pw) { $("n-box").hidden = true; $("n-show").textContent = t("showNumber"); show("s-done"); $("done-text").textContent = text; card(m); say(""); open_ = { m, pw }; registerWhenDue(); }
+  function finish(m, text, pw) {
+    $("n-box").hidden = true; $("n-show").textContent = t("showNumber"); show("s-done"); $("done-text").textContent = text; card(m); say(""); open_ = { m, pw };
+    $("bfinish").hidden = m.backupStored !== false; $("bfinish").textContent = t("finishBtn");
+    registerWhenDue();
+  }
+  // An enrolment to finish with the SAME secrets (review of v0.22, H1): a membership whose backup
+  // was not stored, or an enrolment whose answer never arrived. The service finishes it only for
+  // the commitment it was made for, which keeps one registration per passport.
+  let resume = null;
+  function finishLater(m, pw) {
+    resume = { m, pw };
+    $("bfinish").hidden = true; $("n-box").hidden = true;
+    show("s-start"); $("go").disabled = !$("agree").checked; say(t("finishPending"));
+  }
 
   // The passport first, then the password (the founder's test of 3 December 2026): the
   // password is asked once ZKPassport has finished and before anything is sent to the service,
   // so a new membership is never made without its backup.
   async function enrol() {
     if (!$("agree").checked) return say(t("consentFirst"), "no");   // consent on the summary v0.8 (docs/pilot/consent-v0.8-summary*.md)
+    // never overwrite a membership this browser holds, for example from another tab (H1 completed, review M1)
+    if (!resume && localStorage.getItem(STORE)) return say(t("busyHere"), "no");
     $("go").disabled = true; say(t("making"));
     try {
       const info = (await api("GET", "/info")).body;
-      const member = newMember();
+      const member = resume ? resume.m.member : newMember();
       const ses = await api("POST", "/session", { via: "zkp" });
       if (ses.status !== 200) throw new Error(ses.body.error || ses.status);
       const customData = await sha256hex("PoO-zkp-bind-v1:" + member.cm + ":" + ses.body.challenge);
@@ -262,6 +285,9 @@
         got = true; stop();
         $("open").hidden = true; $("qr").innerHTML = "";
         show("s-pw"); say("");
+        // a fresh password screen: an earlier attempt may have hidden Continue (review of v0.22, H1)
+        $("next").hidden = false; $("bretry").hidden = true;
+        for (const id of ["pw", "pw2"]) { $(id).disabled = false; $(id).value = ""; }
         $("next").onclick = async () => {
           const pw = $("pw").value, pw2 = $("pw2").value;
           if (pw.length < 8) return say(t("pwShort"), "no");
@@ -278,10 +304,35 @@
 
   async function afterProof(info, member, ses, pw, res) {
     const session = ses.session;
+    // The secrets are kept in this browser BEFORE they are sent, so that a lost answer can be
+    // finished later with the same commitment (review of v0.22, H1).
+    const fresh = !resume;
+    let wrote = null;
+    if (fresh) {
+      const pending = { version: FORMAT, service: ENROL, pending: true, member, enrolledDay: ses.today, path: "zkp" };
+      await keep(JSON.stringify(pending), pw);
+      wrote = localStorage.getItem(STORE);
+      // a second tap on Continue after a lost answer is then a finish, and never removes these secrets
+      resume = { m: pending, pw };
+    }
     const e = await api("POST", "/zkp/enrol", { session, cm: member.cm, proofs: res.proofs, result: res.result });
     const j = e.body;
+    // a refusal: nothing was made for these secrets, so they are not kept (a restore keeps its own copy)
+    // only the record this attempt wrote, and only if nothing else replaced it meanwhile (review M1)
+    if (fresh && e.status >= 400 && e.status < 500) { if (localStorage.getItem(STORE) === wrote) localStorage.removeItem(STORE); resume = null; }
+    // finishing: only the same membership, from the same passport (review M2)
+    if (!fresh && e.status === 200) {
+      const had0 = resume && resume.m.credential ? resume.m : null;
+      const same = j.resumed === true && (!had0 || JSON.stringify(had0.attrs) === JSON.stringify({ birthDay: j.attrs[0], sexCode: j.attrs[1], natCode: j.attrs[2], expMonth: j.attrs[3] }));
+      if (!same) return say(t("otherPassport"), "no");
+    }
+    if (e.status === 409 && j.otherPassport) return say(t("otherPassport"), "no");
     if (e.status === 200) {
-      const saved = {
+      // a membership that only lacked its backup keeps everything it had (its credential is for the
+      // same commitment, so a new one changes nothing); otherwise the new credential is kept
+      const had = resume && resume.m.credential ? resume.m : null;
+      resume = null;
+      const saved = had || {
         version: FORMAT, service: ENROL, enrolledDay: ses.today,
         number: memberNumber(j.numberSeed), member, rFace: "0",   // no face commitment on this path (Decision #82); part 2 decides what registration needs
         attrs: { birthDay: j.attrs[0], sexCode: j.attrs[1], natCode: j.attrs[2], expMonth: j.attrs[3] },
@@ -440,7 +491,8 @@
       if (epoch !== regEpoch) return;
       const ms = rec.ms; delete rec.ms;
       m.registered = rec;
-      await keep(JSON.stringify(m), o.pw);
+      // the current password: finishing the backup meanwhile may have set a new one (review of v0.22, H1)
+      await keep(JSON.stringify(m), open_ && open_.m === m ? open_.pw : o.pw);
       $("reg").textContent = t("regDone") + t("regTime", (ms / 1000).toFixed(1)); $("pollsBtn").hidden = false;
     }).catch((e) => {
       $("reg").textContent = (e instanceof NotReady ? t("regLater") : t("regFail")) + " (" + (e.message || e) + ")";
@@ -710,7 +762,9 @@
     const pw = $("hpw").value;
     const plain = await unlock(pw);
     if (!plain) return say(t("badPw"), "no");
-    finish(JSON.parse(plain), "", pw);
+    const m = JSON.parse(plain);
+    if (m.pending) return finishLater(m, pw);
+    finish(m, "", pw);
   }
 
   function texts() {
@@ -725,6 +779,8 @@
     $("lang").onchange = () => { lang = $("lang").value; try { localStorage.setItem("poo-lang", lang); } catch (e) { } texts(); if (open_ && !$("s-done").hidden) card(open_.m); };
     $("go").onclick = enrol;
     $("unlock").onclick = openHere;
+    // a registration already running is not stopped: it saves into the same membership object
+    $("bfinish").onclick = () => { if (open_) { if (regTimer) clearTimeout(regTimer); regTimer = null; finishLater(open_.m, open_.pw); } };
     $("readFull").onclick = showFull;
     $("fullBack").onclick = () => { show("s-start"); say(""); };
     $("agree").onchange = () => { $("go").disabled = !$("agree").checked; };
@@ -737,7 +793,7 @@
       if (!confirm(t("forgetSure"))) return;
       // stop a registration that is waiting or running, and drop the open membership (review of v0.22, M2)
       regEpoch++; if (regTimer) clearTimeout(regTimer); regTimer = null;
-      open_ = null; for (const id of ["pw", "pw2", "rpw", "hpw"]) if ($(id)) $(id).value = "";
+      open_ = null; resume = null; for (const id of ["pw", "pw2", "rpw", "hpw"]) if ($(id)) $(id).value = "";
       localStorage.removeItem(STORE); $("n-box").hidden = true; show("s-start");
     };
     show(localStorage.getItem(STORE) ? "s-here" : "s-start");

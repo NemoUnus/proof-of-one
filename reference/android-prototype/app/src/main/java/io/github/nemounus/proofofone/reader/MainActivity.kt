@@ -318,9 +318,9 @@ class MainActivity : Activity(), NfcAdapter.ReaderCallback {
         val st = Ui.status(this); status = st; pg.content.addView(st)
         pg.content.addView(Ui.note(this, t("unlockForgot")).apply { setPadding(0, Ui.dp(context, 14), 0, 0) })
         val open = Ui.primary(this, t("unlockBtn")) {}
-        Profiles.waitSeconds(this, m.id).let { if (it > 0) Ui.say(st, t("unlockWait", waitText(it)), 2) }
+        showWait(st, m.id)
         open.setOnClickListener {
-            Profiles.waitSeconds(this, m.id).let { if (it > 0) { Ui.say(st, t("unlockWait", waitText(it)), 2); return@setOnClickListener } }
+            if (Profiles.waitSeconds(this, m.id) > 0) { showWait(st, m.id); return@setOnClickListener }
             val p = e.text.toString(); if (p.isEmpty()) return@setOnClickListener
             Ui.enable(open, false); Ui.say(st, t("unlocking"))
             Thread {
@@ -330,10 +330,9 @@ class MainActivity : Activity(), NfcAdapter.ReaderCallback {
                     when (r) {
                         is Profiles.Opened.Yes -> { unlockId = null; route() }
                         is Profiles.Opened.WrongPassword -> {
-                            val w = Profiles.waitSeconds(this, m.id)
-                            Ui.say(st, t("unlockWrong") + if (w > 0) "\n" + t("unlockWait", waitText(w)) else "", 2)
+                            showWait(st, m.id, t("unlockWrong"))
                         }
-                        is Profiles.Opened.Wait -> Ui.say(st, t("unlockWait", waitText(r.seconds)), 2)
+                        is Profiles.Opened.Wait -> showWait(st, m.id)
                         is Profiles.Opened.OtherPhone -> Ui.say(st, t("unlockOtherPhone"), 2)
                         is Profiles.Opened.Missing -> { unlockId = null; route() }
                         "lowMemory" -> Ui.say(st, t("lowMemory"), 2)
@@ -351,6 +350,23 @@ class MainActivity : Activity(), NfcAdapter.ReaderCallback {
         })
     }
     /** A wait as minutes and seconds (m:ss), in the language's digits. */
+    // The wait after wrong passwords, counted down every second while this screen is shown (founder, 12 Dec 2026).
+    private val countdown = android.os.Handler(android.os.Looper.getMainLooper())
+    private fun showWait(st: TextView, id: String, before: String = "") {
+        countdown.removeCallbacksAndMessages(null)
+        // only the first line goes through Ui.say (which closes the keyboard and scrolls);
+        // the later ticks just change the text, so typing is not interrupted
+        var first = true
+        fun tick() {
+            if (status !== st || isFinishing) return
+            val w = Profiles.waitSeconds(this, id)
+            val text = if (w > 0) (if (before.isEmpty()) "" else before + "\n") + t("unlockWait", waitText(w)) else before
+            if (first) Ui.say(st, text, 2) else st.text = text
+            first = false
+            if (w > 0) countdown.postDelayed({ tick() }, 1000)
+        }
+        tick()
+    }
     private fun waitText(sec: Long) = Ui.digits("%d:%02d".format(java.util.Locale.ROOT, sec / 60, sec % 60))
 
     // ---- a membership kept by an older version: protect it with a password (once)
@@ -431,7 +447,18 @@ class MainActivity : Activity(), NfcAdapter.ReaderCallback {
     private fun home() {
         val pg = Ui.page(this, t("appName"), 0) { menu() }
         val c = Ui.c(this)
-        pg.content.addView(Ui.Logo(this, 72))
+        // the membership card on the home screen, as on the iPhone page (founder, 12 Dec 2026;
+        // amends Decision #86, which showed it only after joining). Only on this screen, with
+        // screenshots blocked (FLAG_SECURE above); it never shows the member number.
+        val saved = try { Profiles.read() } catch (e: Exception) { null }
+        val attrs = saved?.optJSONObject("attrs")
+        val shown = attrs?.let { a ->
+            try {
+                pg.content.addView(Ui.memberCard(this, a.getString("natCode").toLong(), a.getString("birthDay").toLong(), saved?.optInt("wave", 1)))
+                pg.content.addView(Ui.note(this, t("cardOnlyYou"))); true
+            } catch (x: Exception) { false }
+        } ?: false
+        if (!shown) pg.content.addView(Ui.Logo(this, 72))
         val card = Ui.card(this, tint = true)
         card.addView(TextView(this).apply { text = "✓  " + t("memberActive"); textSize = 18f; typeface = Ui.font(context, true); setTextColor(c.good) })
         val st = Ui.note(this, t("regDone")); status = st; card.addView(st)
@@ -450,12 +477,21 @@ class MainActivity : Activity(), NfcAdapter.ReaderCallback {
         val n = try { Profiles.read().optString("number") } catch (e: Exception) { "" }
         if (n.isEmpty()) return
         val card = Ui.card(this)
-        card.addView(Ui.note(this, t("yourNumber")))
-        card.addView(TextView(this).apply {
+        // behind a button, as on the iPhone page (review of v0.22, M4; founder's option ب)
+        val label = Ui.note(this, t("yourNumber")).apply { visibility = View.GONE }
+        val value = TextView(this).apply {
             text = n; textSize = 17f; typeface = android.graphics.Typeface.MONOSPACE; setTextColor(Ui.c(context).heading); setTextIsSelectable(true)
-            textDirection = View.TEXT_DIRECTION_LTR
-        })
-        card.addView(Ui.note(this, t("numberPrivate")))
+            textDirection = View.TEXT_DIRECTION_LTR; visibility = View.GONE
+        }
+        val warn = Ui.note(this, t("numberPrivate")).apply { visibility = View.GONE }
+        card.addView(label); card.addView(value); card.addView(warn)
+        lateinit var btn: android.widget.Button
+        btn = Ui.secondary(this, t("showNumber")) {
+            val open = value.visibility != View.VISIBLE
+            for (v in listOf(label, value, warn)) v.visibility = if (open) View.VISIBLE else View.GONE
+            btn.text = t(if (open) "hideNumber" else "showNumber")
+        }
+        card.addView(btn)
         parent.addView(card)
     }
 

@@ -23,10 +23,14 @@ CREATE TABLE IF NOT EXISTS members (
   created INTEGER NOT NULL,
   backup TEXT,                  -- the member's encrypted backup (Decision #59), first lock: the
                                 -- password and the person key's OPRF value (Android only)
-  backup2 TEXT                  -- the same, second lock: the password and the document key's OPRF
+  backup2 TEXT,                 -- the same, second lock: the password and the document key's OPRF
                                 -- value, so that either path can open it (Decision #85)
+  cmh TEXT                      -- iPhone path: SHA-256 of the commitment the credential was made for,
+                                -- so that an enrolment without its backup can be finished (H1);
+                                -- cleared once the second lock is kept
 );
 CREATE INDEX IF NOT EXISTS members_fn ON members (fn);
+CREATE UNIQUE INDEX IF NOT EXISTS members_cmh ON members (cmh);   -- one row per commitment (H1)
 CREATE TABLE IF NOT EXISTS counters (
   name TEXT PRIMARY KEY,        -- "evaluations", "enrolments", "sessions:<day>"
   n INTEGER NOT NULL

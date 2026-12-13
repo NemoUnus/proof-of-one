@@ -14,7 +14,7 @@ import { DatabaseSync } from "node:sqlite";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
 import { makeCore, randomHex } from "../src/core.js";
-import { handle, SIGNALS, natCode, dayNumber, keySet, MIN_APP, zkpBinding, mrzValues } from "../src/service.js";
+import { handle, SIGNALS, natCode, dayNumber, keySet, MIN_APP, zkpBinding, commitmentHash, mrzValues } from "../src/service.js";
 
 const require = createRequire(import.meta.url);
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -135,7 +135,7 @@ test("a member enrols once: credential verifies, fingerprints reserved, counts s
   assert.strictEqual(checks[0].publicSignals.length, 29);
   const rows = env.DB.sql.prepare("SELECT * FROM members").all();
   assert.strictEqual(rows.length, 1);
-  assert.deepStrictEqual(Object.keys(rows[0]).sort(), ["backup", "backup2", "created", "fd", "fn", "fp", "issuer", "path"]);
+  assert.deepStrictEqual(Object.keys(rows[0]).sort(), ["backup", "backup2", "cmh", "created", "fd", "fn", "fp", "issuer", "path"]);
   assert.strictEqual(rows[0].fp, p.out.personKey.toString());
   assert.strictEqual(rows[0].fn, p.out.nameKey.toString());
   const info = (await call("GET", "/info")).body;
@@ -463,6 +463,54 @@ test("one membership on both paths (Decision #85): restores across paths with th
   assert.strictEqual((await iphone()).body.backup2, "v1.Qk9USA==");
 });
 
+test("review of v0.22, H1: an enrolment without its backup is finished with the same commitment, never another", async () => {
+  // the response, or the backup after it, was lost: the row has no backup
+  const first = await iphone(A, { cm: "4243" });
+  assert.strictEqual(first.status, 200, JSON.stringify(first.body));
+  const row = env.DB.sql.prepare("SELECT cmh, backup2 FROM members").get();
+  assert.strictEqual(row.cmh, await commitmentHash("4243"));
+  assert.strictEqual(row.backup2, null);
+  // another commitment (the page lost the secrets): refused, left to the coordinator
+  const other = await iphone(A, { cm: "777" });
+  assert.strictEqual(other.status, 409);
+  assert.strictEqual(other.body.orphan, true);
+  assert.strictEqual(other.body.credential, undefined);
+  // the same commitment, in a new session with new proofs: finished, the same seeds, a credential
+  // for the same commitment (the same registration tag), and the backup is taken
+  const again = await iphone(A, { cm: "4243" });
+  assert.strictEqual(again.status, 200, JSON.stringify(again.body));
+  assert.strictEqual(again.body.resumed, true);
+  assert.strictEqual(again.body.backupSeed, first.body.backupSeed);
+  assert.strictEqual(again.body.numberSeed, first.body.numberSeed);
+  assert.ok(again.body.credential.S);
+  assert.strictEqual(env.DB.sql.prepare("SELECT count(*) AS n FROM members").get().n, 1);
+  // the same commitment with ANOTHER passport is refused: one commitment, one row (review M2)
+  const B2 = { ...A, given: "ROBIN", number: "Z11111111" };
+  const two = await iphone(B2, { cm: "4243" });
+  assert.strictEqual(two.status, 409);
+  assert.strictEqual(two.body.otherPassport, true);
+  assert.strictEqual(env.DB.sql.prepare("SELECT count(*) AS n FROM members").get().n, 1);
+  assert.strictEqual((await call("POST", "/backup", { session: again.session, backup2: "v1.SVBIT05F" })).status, 200);
+  // the hash is not kept once the backup is (review L1)
+  assert.strictEqual(env.DB.sql.prepare("SELECT cmh FROM members").get().cmh, null);
+  // once the backup is kept, the same commitment restores like any other attempt
+  const third = await iphone(A, { cm: "4243" });
+  assert.strictEqual(third.status, 409);
+  assert.strictEqual(third.body.backup2, "v1.SVBIT05F");
+  assert.strictEqual(third.body.credential, undefined);
+  // a row from before the change (no hash) stays with the coordinator
+  env.DB = fakeD1();
+  await iphone(A, { cm: "4243" });
+  env.DB.sql.prepare("UPDATE members SET cmh = NULL").run();
+  assert.strictEqual((await iphone(A, { cm: "4243" })).body.orphan, true);
+  // an Android member's row is never finished this way
+  env.DB = fakeD1();
+  assert.strictEqual((await (await phone(A)).enrol()).status, 200);
+  const x = await iphone(A, { cm: "4243" });
+  assert.strictEqual(x.status, 409);
+  assert.strictEqual(x.body.resumed, undefined);
+});
+
 test("waves of 1,000 (Decision #86): the first thousand, then the second", async () => {
   assert.strictEqual((await (await phone(A)).enrol()).body.wave, 1);
   env.DB.sql.prepare("UPDATE counters SET n = 1000 WHERE name = 'enrolments'").run();
@@ -482,7 +530,7 @@ test("iPhone: the name key against every member, in both directions (Decision #8
   assert.strictEqual(e.status, 409);
   assert.strictEqual(e.body.sameName, true);
   // someone else is not affected
-  assert.strictEqual((await iphone({ ...A, given: "ROBIN", number: "Z11111111" })).status, 200);
+  assert.strictEqual((await iphone({ ...A, given: "ROBIN", number: "Z11111111" }, { cm: "5151" })).status, 200);
 });
 
 test("iPhone: refusals; the session is spent; sessions do not cross paths", async () => {
