@@ -74,6 +74,9 @@ const BACKUP_MAX = 12000;
 const isBackup = (b) => typeof b === "string" && b.length <= BACKUP_MAX && /^v1\.[A-Za-z0-9+/]+={0,2}$/.test(b);
 
 // π_doc's public signals, in order (docs/specs/document-fingerprint-oprf-v0.1.md, §5).
+// The newest app version (its versionCode), so that an older app can tell its user that a newer
+// one is out (founder, 13 Dec 2026). Raised with every app release, in the same update.
+export const LATEST_APP = 38;
 export const MIN_APP = 34; // app v0.22, the first for deployment 8 (10 ballot slots, Decision #91); v0.19 (27) brought the name key (#83)
 export const SIGNALS = ["birthDay", "sexCode", "natCode", "expMonth", "cFace", "personKey", "documentKey", "issuer", "nameKey",
   "dscRoot", "today", "currentYear", "cm", "challenge", "path", "pB0", "pB1", "pZ0", "pZ1", "dB0", "dB1", "dZ0", "dZ1",
@@ -119,7 +122,7 @@ async function info(env, deps) {
   const pub = getCore(deps).call("public", { secrets: secrets(env) });
   const db = env.DB;
   return { service: "Proof of One pilot enrolment service (TEST)", K: pub.K, A: pub.A, keyLeaf: pub.keyLeaf, epoch: String(env.EPOCH ?? "0"),
-    dscRoot: await currentRoot(env, deps), signers: await signerCount(env), docVerifier: env.DOC_VERIFIER || null, minApp: MIN_APP,
+    dscRoot: await currentRoot(env, deps), signers: await signerCount(env), docVerifier: env.DOC_VERIFIER || null, minApp: MIN_APP, latestApp: LATEST_APP,
     evaluations: await counter(db, "evaluations"), enrolments: await counter(db, "enrolments"), keySet: keySet(env, pub.keyLeaf) };
 }
 

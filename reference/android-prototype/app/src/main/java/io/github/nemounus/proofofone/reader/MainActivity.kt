@@ -352,6 +352,7 @@ class MainActivity : Activity(), NfcAdapter.ReaderCallback {
     /** A wait as minutes and seconds (m:ss), in the language's digits. */
     // The wait after wrong passwords, counted down every second while this screen is shown (founder, 12 Dec 2026).
     private val countdown = android.os.Handler(android.os.Looper.getMainLooper())
+    private companion object { @Volatile var latestApp: Pair<Int, Int>? = null }
     private fun showWait(st: TextView, id: String, before: String = "") {
         countdown.removeCallbacksAndMessages(null)
         // only the first line goes through Ui.say (which closes the keyboard and scrolls);
@@ -470,6 +471,26 @@ class MainActivity : Activity(), NfcAdapter.ReaderCallback {
         polls.addView(Ui.body(this, t("pollsIntro")))
         pg.content.addView(polls)
         pg.bottom.addView(Ui.primary(this, t("pollsBtn")) { startActivity(Intent(this, PollsActivity::class.java)) })
+        updateNotice(pg.content)
+    }
+
+    // A newer app is out (founder, 13 Dec 2026): the service's /info names the newest versionCode.
+    // Asked once per start of the app, in the background; no answer means no notice.
+    private fun updateNotice(parent: android.widget.LinearLayout) {
+        val known = latestApp
+        fun show(latest: Int, min: Int) {
+            val mine = EnrolService().APP_VERSION
+            if (latest <= mine) return
+            val card = Ui.card(this, tint = true)
+            card.addView(Ui.body(this, t(if (mine < min) "updateNeeded" else "updateAvailable")))
+            parent.addView(card, 0)
+        }
+        if (known != null) { show(known.first, known.second); return }
+        Thread {
+            val j = try { EnrolService().info() } catch (e: Exception) { null } ?: return@Thread
+            val v = Pair(j.optInt("latestApp", 0), j.optInt("minApp", 0)); latestApp = v
+            runOnUiThread { if (!isFinishing && parent.isAttachedToWindow) show(v.first, v.second) }
+        }.start()
     }
 
     /** The member number (Decision #59), shown with the warning to keep it private. */

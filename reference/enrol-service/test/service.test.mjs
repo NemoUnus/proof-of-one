@@ -355,7 +355,9 @@ test("a known document is reported as a known document, not as a namesake", asyn
 
 // A7: an app older than v0.19 is told to update; a session from before the name key is refused.
 test("an app without the name key is told to update; an old session cannot enrol", async () => {
-  assert.strictEqual((await call("GET", "/info")).body.minApp, MIN_APP);
+  const inf = (await call("GET", "/info")).body;
+  assert.strictEqual(inf.minApp, MIN_APP);
+  assert.ok(inf.latestApp >= MIN_APP);
   const s = (await call("POST", "/session", { issuer: "UTO" })).body;
   const prep = FP.prepare(dg1(A), 2026, 1);
   const r = await call("POST", "/evaluate", { session: s.session, pB: S(prep.person.B), dB: S(prep.document.B) });
